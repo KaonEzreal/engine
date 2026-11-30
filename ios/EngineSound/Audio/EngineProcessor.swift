@@ -401,7 +401,7 @@ final class EngineProcessor {
         step(dt)
 
         let target = sim.over ? 0 : 0.3 + 0.7 * sim.thr
-        let fast = virtualMode || (fused && srcGood)
+        let fast = virtualMode || (srcAge < 1.0 && srcGood)
         load += (target - load) * (1 - exp(-dt / (fast ? 0.08 : 0.35)))
         cut = max(0, cut - dt / max(cutTime, 0.05))
 
