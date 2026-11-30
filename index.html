@@ -49,7 +49,7 @@
 </style>
 </head>
 <body>
-  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v2</span></h1><span id="status">대기</span></div>
+  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v3</span></h1><span id="status">대기</span></div>
   <canvas id="gauge"></canvas>
   <div id="engName"></div>
   <div id="engDesc"></div>
@@ -80,6 +80,162 @@
     · 아이폰은 무음 스위치가 켜져 있어도 재생되지만, 안 들리면 무음 스위치를 꺼 보세요.
   </div>
   <div id="busy"><span id="busyMsg">사운드 준비 중…</span></div>
+<script type="text/worklet" id="wk">
+// ===== 오디오 스레드에서 도는 엔진 (화면/타이머가 느려져도 소리는 매끄럽게) =====
+class EngineProc extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.pack = null;
+    this.voices = [];
+    this.ctl = { virtual: false, pedal: 0, shiftMode: 1, pops: 1 };
+    this.g0 = 0; this.g1 = 0; this.gt = 0; this.gint = 1;
+    this.uiT = 0;
+    this.port.onmessage = (e) => this.msg(e.data);
+  }
+  msg(m) {
+    if (m.type === 'pack') this.setPack(m);
+    else if (m.type === 'stop') { this.pack = null; this.voices = []; }
+    else if (m.type === 'gps') { this.g0 = this.gpsAt(); this.g1 = m.v; this.gt = 0; this.gint = m.interval; }
+    else if (m.type === 'ctl') Object.assign(this.ctl, m.ctl);
+  }
+  gpsAt() { return this.g0 + (this.g1 - this.g0) * Math.min(this.gt / this.gint, 1); }
+  setPack(m) {
+    const mk = (l) => ({ rpm: l.rpm, L: l.ch[0], R: l.ch[1] || l.ch[0], len: l.ch[0].length, pos: 0, gain: 0, rate: 1 });
+    this.pack = {
+      on: m.on.map(mk), off: m.off.map(mk), up: m.up, down: m.down, pops: m.pops,
+      popRate: m.popRate, custom: m.custom,
+    };
+    this.spec = m.spec;
+    const keepV = this.sim ? this.sim.v : 0;
+    this.sim = { gear: 1, rpm: m.spec.idle, thr: 0, over: false, v: keepV, accel: 0, time: 0, lastShift: -10 };
+    this.vv = keepV;
+    this.load = 0; this.cut = 0; this.lpL = 0; this.lpR = 0;
+    this.voices = [];
+  }
+  play(ch, gain = 1, rate = 1) {
+    if (!ch) return;
+    this.voices.push({ L: ch[0], R: ch[1] || ch[0], len: ch[0].length, pos: 0, rate, gain });
+  }
+  raw(g) { const s = this.spec; return this.sim.v / s.tire * 60 * s.gears[g - 1] * s.fd; }
+  step(dt) {
+    const s = this.spec, m = this.sim, c = this.ctl;
+    const lp = (tau) => 1 - Math.exp(-dt / tau);
+    let target, tau, thrTau;
+    if (c.virtual) {
+      const p = c.pedal;
+      const a = p > 0 ? 5 * p - 0.2 : p < 0 ? -7 : -1.3 - this.vv * this.vv * 0.0004;
+      const vmax = s.red / 60 / (s.gears[s.gears.length - 1] * s.fd) * s.tire * 0.98;
+      this.vv = Math.min(Math.max(this.vv + a * dt, 0), vmax);
+      target = this.vv; tau = 0.05; thrTau = 0.15;
+    } else {
+      this.gt += dt;
+      target = this.gpsAt(); tau = 0.15; thrTau = 0.45;
+      this.vv = m.v;
+    }
+    m.time += dt;
+    const prev = m.v;
+    m.v += (target - m.v) * lp(tau);
+    m.accel += ((m.v - prev) / dt - m.accel) * lp(0.3);
+    m.thr += (Math.min(Math.max(m.accel / 3, 0), 1) - m.thr) * lp(thrTau);
+    m.over = m.accel < -0.4;
+    // 변속
+    if (m.v < 1.5) m.gear = 1;
+    else if (m.time - m.lastShift >= 0.5) {
+      const k = Math.min(Math.max(c.shiftMode, 0), 2), red = s.red;
+      const upL = [0.33, 0.40, 0.55][k], upH = [0.72, 0.92, 0.97][k], dn = [0.20, 0.25, 0.33][k];
+      const upAt = red * (upL + (upH - upL) * m.thr), r = this.raw(m.gear);
+      let to = 0;
+      if (r > upAt && m.gear < s.gears.length) to = m.gear + 1;
+      else if (m.gear > 1 && m.thr > 0.8 && r < red * 0.5 && this.raw(m.gear - 1) < red * upH * 0.85) to = m.gear - 1;
+      else if (m.gear > 1 && r < red * dn) to = m.gear - 1;
+      if (to) {
+        const up = to > m.gear;
+        m.gear = to; m.lastShift = m.time;
+        if (up) { this.cut = 0.8; this.play(this.pack.up); } else this.play(this.pack.down);
+      }
+    }
+    let t = this.raw(m.gear);
+    if (m.gear === 1 && m.v < 6) {
+      const slip = s.idle + m.thr * s.red * 0.35, fade = Math.min(Math.max((6 - m.v) / 4, 0), 1);
+      if (slip > t) t += (slip - t) * fade;
+    }
+    t = Math.min(Math.max(t, s.idle), s.red);
+    m.rpm += (t - m.rpm) * lp(0.12);
+  }
+  mixLayers(layers, rpm, gain, outL, outR, N) {
+    let lo = 0;
+    for (let i = 0; i < layers.length; i++) if (layers[i].rpm <= rpm) lo = i;
+    const hi = Math.min(lo + 1, layers.length - 1);
+    const span = layers[hi].rpm - layers[lo].rpm;
+    const x = span > 0 ? Math.min(Math.max((rpm - layers[lo].rpm) / span, 0), 1) : 0;
+    for (let i = 0; i < layers.length; i++) {
+      const l = layers[i];
+      const w = lo === hi && i === lo ? 1 : i === lo ? Math.cos(x * Math.PI / 2) : i === hi ? Math.sin(x * Math.PI / 2) : 0;
+      const g1 = w * gain, g0 = l.gain;
+      const tr = Math.min(Math.max(rpm / l.rpm, 0.1), 8);
+      l.rate += (tr - l.rate) * 0.25;
+      const r = l.rate, len = l.len;
+      if (g0 < 1e-5 && g1 < 1e-5) {
+        l.pos = (l.pos + r * N) % len; l.gain = 0; continue;
+      }
+      const dg = (g1 - g0) / N, L = l.L, R = l.R;
+      let p = l.pos;
+      for (let n = 0; n < N; n++) {
+        const i0 = p | 0, f = p - i0, i1 = i0 + 1 < len ? i0 + 1 : 0, g = g0 + dg * n;
+        outL[n] += (L[i0] + (L[i1] - L[i0]) * f) * g;
+        outR[n] += (R[i0] + (R[i1] - R[i0]) * f) * g;
+        p += r;
+        while (p >= len) p -= len;
+      }
+      l.pos = p; l.gain = g1;
+    }
+  }
+  process(inputs, outputs) {
+    const out = outputs[0], oL = out[0], oR = out[1] || out[0], N = oL.length;
+    if (!this.pack) return true;
+    const dt = N / sampleRate, m = this.sim, p = this.pack;
+    this.step(dt);
+    const target = m.over ? 0 : 0.3 + 0.7 * m.thr;
+    this.load += (target - this.load) * (1 - Math.exp(-dt / 0.1));
+    this.cut = Math.max(0, this.cut - dt / 0.15);
+    this.mixLayers(p.on, m.rpm, this.load * (1 - this.cut), oL, oR, N);
+    if (p.custom) {
+      // 내 사운드: 감속 레이어는 저역필터로 둔하게
+      const tL = new Float32Array(N), tR = new Float32Array(N);
+      this.mixLayers(p.off, m.rpm, (1 - this.load) * 0.55, tL, tR, N);
+      const a = 0.12;
+      for (let n = 0; n < N; n++) {
+        this.lpL += (tL[n] - this.lpL) * a; this.lpR += (tR[n] - this.lpR) * a;
+        oL[n] += this.lpL; oR[n] += this.lpR;
+      }
+    } else this.mixLayers(p.off, m.rpm, (1 - this.load) * 0.85, oL, oR, N);
+
+    if (m.over && m.rpm > this.spec.red * 0.35 && p.pops.length && Math.random() < dt * 2 * p.popRate * this.ctl.pops) {
+      this.play(p.pops[(Math.random() * p.pops.length) | 0], 0.5 + 0.5 * Math.random(), 0.9 + 0.25 * Math.random());
+    }
+    for (let k = this.voices.length - 1; k >= 0; k--) {
+      const v = this.voices[k];
+      let pos = v.pos;
+      for (let n = 0; n < N && pos < v.len - 1; n++) {
+        const i0 = pos | 0, f = pos - i0;
+        oL[n] += (v.L[i0] + (v.L[i0 + 1] - v.L[i0]) * f) * v.gain;
+        oR[n] += (v.R[i0] + (v.R[i0 + 1] - v.R[i0]) * f) * v.gain;
+        pos += v.rate;
+      }
+      v.pos = pos;
+      if (pos >= v.len - 1) this.voices.splice(k, 1);
+    }
+    this.uiT += dt;
+    if (this.uiT > 0.05) {
+      this.uiT = 0;
+      this.port.postMessage({ rpm: m.rpm, gear: m.gear, v: m.v, thr: m.thr });
+    }
+    return true;
+  }
+}
+registerProcessor('engine-proc', EngineProc);
+
+</script>
 <script>
 // ===== 엔진 사운드 합성기 v2 (브라우저에서 직접 생성, 외부 음원 없음) =====
 // 점화 펄스(부드러운 압력파) → 뱅크별 배기관 공명(빗살 필터) → 차체 공명 → 머플러(4차 저역) → 부드러운 포화
@@ -438,52 +594,13 @@ const idb = {
   del(id) { return this.op('readwrite', (s) => s.delete(id)); },
 };
 
-// ===== 가상 변속기 =====
-class VehicleSim {
-  constructor(spec) {
-    this.spec = spec; this.gear = 1; this.rpm = spec.idle; this.throttle = 0; this.overrun = false;
-    this.v = 0; this.target = 0; this.accel = 0; this.time = 0; this.lastShift = -10;
-    this.shiftMode = 1; this.tau = 0.6; this.thrTau = 0.15; this.onShift = null;
-  }
-  lp(dt, tau) { return 1 - Math.exp(-dt / tau); }
-  raw(g) { const s = this.spec; return this.v / s.tire * 60 * s.gears[g - 1] * s.fd; }
-  step(dt) {
-    const s = this.spec;
-    this.time += dt;
-    const prev = this.v;
-    this.v += (this.target - this.v) * this.lp(dt, this.tau);
-    this.accel += ((this.v - prev) / dt - this.accel) * this.lp(dt, 0.3);
-    this.throttle += (Math.min(Math.max(this.accel / 3, 0), 1) - this.throttle) * this.lp(dt, this.thrTau);
-    this.overrun = this.accel < -0.4;
-    this.updateGear();
-    let t = this.raw(this.gear);
-    if (this.gear === 1 && this.v < 6) {                    // 출발 시 클러치 슬립 (속도에 따라 서서히 붙음)
-      const slip = s.idle + this.throttle * s.red * 0.35, fade = Math.min(Math.max((6 - this.v) / 4, 0), 1);
-      if (slip > t) t += (slip - t) * fade;
-    }
-    t = Math.min(Math.max(t, s.idle), s.red);
-    this.rpm += (t - this.rpm) * this.lp(dt, 0.12);
-  }
-  updateGear() {
-    if (this.v < 1.5) { this.gear = 1; return; }
-    if (this.time - this.lastShift < 0.5) return;
-    const m = Math.min(Math.max(this.shiftMode, 0), 2), red = this.spec.red;
-    const upL = [0.33, 0.40, 0.55][m], upH = [0.72, 0.92, 0.97][m], dn = [0.20, 0.25, 0.33][m];
-    const upAt = red * (upL + (upH - upL) * this.throttle), r = this.raw(this.gear);
-    if (r > upAt && this.gear < this.spec.gears.length) this.shift(this.gear + 1);
-    else if (this.gear > 1 && this.throttle > 0.8 && r < red * 0.5 && this.raw(this.gear - 1) < red * upH * 0.85) this.shift(this.gear - 1);
-    else if (this.gear > 1 && r < red * dn) this.shift(this.gear - 1);
-  }
-  shift(to) { const up = to > this.gear; this.gear = to; this.lastShift = this.time; this.onShift && this.onShift(up); }
-}
-
 // ===== 오디오 =====
-let ctx = null, chain = null, silentEl = null;
+let ctx = null, chain = null, silentEl = null, engNode = null, audioReady = null;
+const eng = { rpm: 0, gear: 1, v: 0, thr: 0 };   // 오디오 스레드가 보내 주는 상태
 function ensureAudio() {
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
     const AC = window.AudioContext || window.webkitAudioContext;
-    // 'playback' = 큰 버퍼 → CarPlay/블루투스에서 끊김 방지 (지연은 조금 늘지만 엔진음엔 무관)
     try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { ctx = new AC(); }
     setSampleRate(ctx.sampleRate);
     const bus = ctx.createGain();
@@ -492,7 +609,6 @@ function ensureAudio() {
     const vol = ctx.createGain();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.ratio.value = 4;
-    // 실내 공간감(짧은 잔향)으로 날소리를 부드럽게
     const verb = ctx.createConvolver();
     verb.buffer = makeRoomIR();
     const wet = ctx.createGain(); wet.gain.value = 0.18;
@@ -502,16 +618,24 @@ function ensureAudio() {
     vol.connect(comp).connect(ctx.destination);
     chain = { bus, tone, bass, vol };
     applyChain();
-    // 구형 iOS(17 미만)만: 무음 오디오 요소로 무음 스위치 우회
     if (!navigator.audioSession) {
       silentEl = new Audio(silentWavUrl());
       silentEl.loop = true;
       silentEl.setAttribute('playsinline', '');
     }
+    const url = URL.createObjectURL(new Blob([document.getElementById('wk').textContent], { type: 'application/javascript' }));
+    audioReady = ctx.audioWorklet.addModule(url).then(() => {
+      engNode = new AudioWorkletNode(ctx, 'engine-proc', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      engNode.port.onmessage = (e) => Object.assign(eng, e.data);
+      engNode.connect(chain.bus);
+      sendCtl();
+    });
   }
   if (ctx.state !== 'running') ctx.resume();
   if (silentEl) silentEl.play().catch(() => { });
+  return audioReady;
 }
+function sendCtl() { if (engNode) engNode.port.postMessage({ type: 'ctl', ctl: { virtual: S.virtual, pedal, shiftMode: S.shift, pops: S.pops } }); }
 function applyChain() {
   if (!chain) return;
   chain.tone.frequency.value = 1200 * Math.pow(2, S.tone * 3.6);
@@ -539,21 +663,14 @@ function silentWavUrl() {
   v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
   return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
 }
-function toBuf(data) {
-  const chans = Array.isArray(data) ? data : [data];
-  const b = ctx.createBuffer(chans.length, chans[0].length, SR);
-  chans.forEach((d, i) => b.copyToChannel(d, i));
-  return b;
-}
-
 const packCache = {};
 function getEnginePack(E) {
   if (packCache[E.id]) return packCache[E.id];
   const p = buildPack(E);
   const pack = {
-    on: p.on.map((l) => ({ buf: toBuf(l.data), rpm: l.rpm })),
-    off: p.off.map((l) => ({ buf: toBuf(l.data), rpm: l.rpm })),
-    up: toBuf(p.up), down: toBuf(p.down), pops: p.pops.map(toBuf),
+    on: p.on.map((l) => ({ rpm: l.rpm, ch: l.data })),
+    off: p.off.map((l) => ({ rpm: l.rpm, ch: l.data })),
+    up: p.up, down: p.down, pops: p.pops,
     popRate: E.pops ?? 0.6, custom: false,
     spec: { gears: E.gears, fd: E.fd, tire: 2.0, idle: E.idle, red: E.red },
   };
@@ -561,24 +678,41 @@ function getEnginePack(E) {
   return pack;
 }
 let genericPops = null;
+// 내 사운드용 변속음: 녹음 루프를 rpm 곡선대로 재생속도를 바꿔 미리 렌더링
+function sweep(data, base, dur, rpmAt, envAt) {
+  const n = Math.floor(dur * SR), out = new Float32Array(n), len = data.length;
+  let p = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, i0 = p | 0, f = p - i0, i1 = (i0 + 1) % len;
+    out[i] = (data[i0] + (data[i1] - data[i0]) * f) * envAt(t);
+    p += rpmAt(t) / base;
+    while (p >= len) p -= len;
+  }
+  return [out, out];
+}
 async function getCustomPack(c) {
   const key = c.id + ':' + c.baseRpm + ':' + c.redline;
   if (packCache[key]) return packCache[key];
-  let buf = packCache['buf:' + c.id];
-  if (!buf) {
+  let data = packCache['buf:' + c.id];
+  if (!data) {
     const raw = await idb.get(c.id);
     if (!raw) throw new Error('저장된 사운드 파일을 찾을 수 없어요');
-    buf = makeLoopable(await ctx.decodeAudioData(raw.slice(0)));
-    packCache['buf:' + c.id] = buf;
+    data = makeLoopable(await ctx.decodeAudioData(raw.slice(0)));
+    packCache['buf:' + c.id] = data;
   }
   if (!genericPops) {
     const R = makeRng(1234);
-    genericPops = [0.06, 0.09, 0.075].map((d) => toBuf(makePop({ res: [150] }, R, d)));
+    genericPops = [0.06, 0.09, 0.075].map((d) => makePop({ res: [150] }, R, d));
   }
+  const red = c.redline, base = c.baseRpm;
+  const up = sweep(data, base, 0.4, (t) => red * (0.85 - 0.25 * Math.min(t / 0.1, 1)),
+    (t) => 0.8 * Math.exp(-t / 0.08) * Math.min(t / 0.003, 1));
+  const down = sweep(data, base, 0.62, (t) => (t < 0.13 ? red * (0.35 + 0.37 * t / 0.13) : red * (0.72 - 0.22 * Math.min((t - 0.13) / 0.42, 1))),
+    (t) => 0.7 * Math.min(t / 0.02, 1) * Math.exp(-Math.max(t - 0.13, 0) / 0.15));
   const pack = {
-    on: [{ buf, rpm: c.baseRpm }], off: [{ buf, rpm: c.baseRpm }],
-    pops: genericPops, popRate: 0.8, custom: true,
-    spec: { gears: [3.13, 2.59, 1.88, 1.48, 1.18, 0.98, 0.84], fd: 3.6, tire: 2.0, idle: Math.min(800, c.baseRpm), red: c.redline },
+    on: [{ rpm: base, ch: [data, data] }], off: [{ rpm: base, ch: [data, data] }],
+    up, down, pops: genericPops, popRate: 0.8, custom: true,
+    spec: { gears: [3.13, 2.59, 1.88, 1.48, 1.18, 0.98, 0.84], fd: 3.6, tire: 2.0, idle: Math.min(800, base), red },
   };
   packCache[key] = pack;
   return pack;
@@ -598,110 +732,11 @@ function makeLoopable(ab) {
   for (let i = 0; i < n; i++) out[i] = data[i];
   for (let i = 0; i < F; i++) { const a = i / F; out[i] = data[i] * a + data[n + i] * (1 - a); }
   for (let i = 0; i < out.length; i++) out[i] *= 0.9 / peak;
-  const b = ctx.createBuffer(1, out.length, ab.sampleRate);
-  b.copyToChannel(out, 0);
-  return b;
+  return out;
 }
-
-class Player {
-  start(pack) {
-    this.stop();
-    this.pack = pack; this.load = 0; this.cut = 0; this.nodes = []; this.acc = 0;
-    const out = chain.bus;
-    this.offBus = ctx.createGain();
-    if (pack.custom) {
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
-      this.offBus.connect(lp).connect(out); this.nodes.push(lp);
-    } else this.offBus.connect(out);
-    const mk = (l, dest) => {
-      const src = ctx.createBufferSource(); src.buffer = l.buf; src.loop = true;
-      const g = ctx.createGain(); g.gain.value = 0;
-      src.connect(g).connect(dest); src.start();
-      return { src, g, rpm: l.rpm, lg: 0, lr: 1 };
-    };
-    this.on = pack.on.map((l) => mk(l, out));
-    this.off = pack.off.map((l) => mk(l, this.offBus));
-  }
-  stop() {
-    if (!this.pack) return;
-    for (const l of [...this.on, ...this.off]) { try { l.src.stop(); } catch (e) { } l.g.disconnect(); }
-    this.offBus.disconnect(); this.nodes.forEach((n) => n.disconnect());
-    this.pack = null;
-  }
-  update(rpm, thr, over, dt) {
-    if (!this.pack) return;
-    const target = over ? 0 : 0.3 + 0.7 * thr;
-    this.load += (target - this.load) * (1 - Math.exp(-dt / 0.1));
-    this.cut = Math.max(0, this.cut - dt / 0.15);
-    const offGain = this.pack.custom ? 0.55 : 0.85;
-    // 오디오 파라미터는 초당 30회만, 바뀐 값만 갱신 (iOS 오디오 스레드 부담 ↓)
-    this.acc += dt;
-    if (this.acc >= 1 / 30) {
-      this.acc = 0;
-      this.apply(this.on, rpm, this.load * (1 - this.cut));
-      this.apply(this.off, rpm, (1 - this.load) * offGain);
-    }
-    const p = this.pack;
-    if (over && rpm > p.spec.red * 0.35 && Math.random() < dt * 2 * p.popRate * S.pops) {
-      this.oneshot(p.pops[Math.floor(Math.random() * p.pops.length)], 0.5 + 0.5 * Math.random(), 0.9 + 0.25 * Math.random());
-    }
-  }
-  apply(layers, rpm, gain) {
-    const t = ctx.currentTime;
-    let lo = 0;
-    layers.forEach((l, i) => { if (l.rpm <= rpm) lo = i; });
-    const hi = Math.min(lo + 1, layers.length - 1);
-    const span = layers[hi].rpm - layers[lo].rpm;
-    const x = span > 0 ? Math.min(Math.max((rpm - layers[lo].rpm) / span, 0), 1) : 0;
-    layers.forEach((l, i) => {
-      const w = lo === hi && i === lo ? 1 : i === lo ? Math.cos(x * Math.PI / 2) : i === hi ? Math.sin(x * Math.PI / 2) : 0;
-      const g = w * gain, r = Math.min(Math.max(rpm / l.rpm, 0.1), 8);
-      if (Math.abs(g - l.lg) > 0.003 || (g === 0 && l.lg !== 0)) { l.g.gain.setTargetAtTime(g, t, 0.05); l.lg = g; }
-      if (g > 0.001 && Math.abs(r - l.lr) > 0.002) { l.src.playbackRate.setTargetAtTime(r, t, 0.05); l.lr = r; }
-    });
-  }
-  oneshot(buf, gain = 1, rate = 1) {
-    const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
-    const g = ctx.createGain(); g.gain.value = gain;
-    s.connect(g).connect(chain.bus); s.start();
-    s.onended = () => g.disconnect();
-  }
-  shift(up) {
-    if (!this.pack) return;
-    if (up) this.cut = 0.8;
-    if (!this.pack.custom) { this.oneshot(up ? this.pack.up : this.pack.down); return; }
-    // 내 사운드: 녹음 루프를 피치 스윕해서 변속음 생성
-    const L = this.pack.on[0], red = this.pack.spec.red, t = ctx.currentTime;
-    const s = ctx.createBufferSource(); s.buffer = L.buf; s.loop = true;
-    const g = ctx.createGain();
-    s.connect(g).connect(chain.bus);
-    if (up) {
-      s.playbackRate.setValueAtTime(red * 0.85 / L.rpm, t);
-      s.playbackRate.linearRampToValueAtTime(red * 0.6 / L.rpm, t + 0.1);
-      g.gain.setValueAtTime(0.8, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-      s.start(t); s.stop(t + 0.4);
-    } else {
-      s.playbackRate.setValueAtTime(red * 0.35 / L.rpm, t);
-      s.playbackRate.linearRampToValueAtTime(red * 0.72 / L.rpm, t + 0.13);
-      s.playbackRate.linearRampToValueAtTime(red * 0.5 / L.rpm, t + 0.55);
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.exponentialRampToValueAtTime(0.7, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
-      s.start(t); s.stop(t + 0.62);
-    }
-    s.onended = () => g.disconnect();
-  }
-}
-const player = new Player();
 
 // ===== 속도 (GPS) =====
-const gps = { v0: 0, v1: 0, t1: 0, interval: 1000, last: 0, prev: null, watch: null, error: '' };
-// GPS는 1초에 한 번 → 다음 값까지 직선으로 이어 줘서 가속도가 매끄럽게 나오도록
-function gpsSpeedAt(now) {
-  const k = Math.min(Math.max((now - gps.t1) / gps.interval, 0), 1);
-  return gps.v0 + (gps.v1 - gps.v0) * k;
-}
+const gps = { last: 0, prev: null, watch: null, error: '', sent: 0 };
 function haversine(a, b) {
   const R = 6371000, r = Math.PI / 180;
   const dLat = (b.latitude - a.latitude) * r, dLon = (b.longitude - a.longitude) * r;
@@ -720,12 +755,12 @@ function startGPS() {
     if (v !== null && isFinite(v)) {
       const now = performance.now();
       if (v < 0.8) v = 0;                                    // 정차 중 GPS 떨림 제거
-      const cur = gpsSpeedAt(now);
       const iv = gps.last ? Math.min(Math.max(now - gps.last, 300), 2500) : 1000;
       const maxDv = 12 * iv / 1000;                          // 비현실적인 튐 제한 (12 m/s²)
-      v = Math.min(Math.max(v, cur - maxDv), cur + maxDv);
-      gps.v0 = cur; gps.v1 = Math.max(0, v); gps.t1 = now;
-      gps.interval = gps.interval * 0.6 + iv * 0.4;
+      v = Math.min(Math.max(v, gps.sent - maxDv), gps.sent + maxDv);
+      gps.sent = Math.max(0, v);
+      // 다음 GPS 값이 올 때까지 오디오 스레드가 직선으로 이어 줌
+      if (engNode) engNode.port.postMessage({ type: 'gps', v: gps.sent, interval: iv / 1000 });
       gps.last = now; gps.error = '';
     }
   }, (e) => { gps.error = e.code === 1 ? '위치 권한 거부됨' : 'GPS 오류'; },
@@ -733,33 +768,12 @@ function startGPS() {
 }
 function stopGPS() { if (gps.watch !== null) { navigator.geolocation.clearWatch(gps.watch); gps.watch = null; } }
 
-// ===== 실행 루프 =====
-let running = false, sim = null, curPack = null, vSpeed = 0, pedal = 0, lastTick = performance.now(), wakeLock = null;
+// ===== 실행 =====
+let running = false, curPack = null, pedal = 0, wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { } }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && running) { keepAwake(); if (ctx && ctx.state !== 'running') ctx.resume(); }
 });
-
-setInterval(() => {
-  const now = performance.now();
-  const dt = Math.min(Math.max((now - lastTick) / 1000, 0.001), 0.1);
-  lastTick = now;
-  if (!running || !sim) return;
-  sim.shiftMode = S.shift;
-  const sp = curPack.spec;
-  if (S.virtual) {
-    sim.tau = 0.05; sim.thrTau = 0.15;
-    const a = pedal > 0 ? 5 * pedal - 0.2 : pedal < 0 ? -7 : -1.3 - vSpeed * vSpeed * 0.0004;
-    const vmax = sp.red / 60 / (sp.gears[sp.gears.length - 1] * sp.fd) * sp.tire * 0.98;
-    vSpeed = Math.min(Math.max(vSpeed + a * dt, 0), vmax);
-    sim.target = vSpeed;
-  } else {
-    sim.tau = 0.15; sim.thrTau = 0.45;
-    sim.target = gpsSpeedAt(now);
-  }
-  sim.step(dt);
-  player.update(sim.rpm, sim.throttle, sim.overrun, dt);
-}, 16);
 
 function currentItem() {
   return ENGINES.find((e) => e.id === S.engine) || customs.find((c) => c.id === S.engine) || ENGINES[0];
@@ -773,19 +787,21 @@ async function loadCurrentPack() {
   } finally { showBusy(false); }
 }
 async function startEngine() {
-  ensureAudio();
+  const ready = ensureAudio();
+  try { await ready; } catch (e) { alert('이 브라우저는 지원되지 않아요. iOS 15 이상 Safari나 최신 Chrome을 사용해 주세요.'); return; }
   try { curPack = await loadCurrentPack(); } catch (e) { alert(e.message); return; }
-  sim = new VehicleSim(curPack.spec);
-  sim.onShift = (up) => player.shift(up);
-  vSpeed = 0;
-  player.start(curPack);
+  engNode.port.postMessage(Object.assign({ type: 'pack' }, curPack));
+  sendCtl();
   startGPS();
   keepAwake();
   running = true;
   render();
 }
 function stopEngine() {
-  running = false; player.stop(); sim = null; stopGPS();
+  running = false;
+  if (engNode) engNode.port.postMessage({ type: 'stop' });
+  stopGPS();
+  Object.assign(eng, { rpm: 0, gear: 1, v: 0, thr: 0 });
   if (wakeLock) { wakeLock.release().catch(() => { }); wakeLock = null; }
   render();
 }
@@ -846,7 +862,7 @@ function slider(label, min, max, step, val, onSet) {
   inp.addEventListener('change', () => { onSet(Number(inp.value)); render(); });
   return el('div', {}, lab, inp);
 }
-async function restartIfRunning() { if (running) { player.stop(); running = false; await startEngine(); } }
+async function restartIfRunning() { if (running) { running = false; await startEngine(); } }
 
 async function onUpload(ev) {
   const f = ev.target.files[0];
@@ -889,7 +905,7 @@ function drawGauge(ts) {
   g.clearRect(0, 0, w, h);
   const item = currentItem();
   const red = item.cyl ? item.red : item.redline;
-  const rpm = running && sim ? sim.rpm : 0;
+  const rpm = running ? eng.rpm : 0;
   const s = Math.min(w, h / 0.97), stroke = s * 0.045, r = s * 0.4, cx = w / 2, cy = r + stroke * 1.5;
   const max = Math.ceil(red / 1000) * 1000 + 1000;
   const ang = (v) => (135 + 270 * Math.min(Math.max(v / max, 0), 1)) * Math.PI / 180;
@@ -910,7 +926,7 @@ function drawGauge(ts) {
   g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (r - stroke * 0.5), cy + Math.sin(a) * (r - stroke * 0.5));
   g.strokeStyle = '#ff453a'; g.lineWidth = s * 0.012; g.lineCap = 'round'; g.stroke();
   g.beginPath(); g.arc(cx, cy, s * 0.02, 0, Math.PI * 2); g.fillStyle = '#ff453a'; g.fill();
-  const kmh = running && sim ? Math.round(sim.v * 3.6) : 0;
+  const kmh = running ? Math.round(eng.v * 3.6) : 0;
   g.fillStyle = '#8a8f98'; g.font = `${s * 0.04}px -apple-system, sans-serif`;
   g.fillText(`${Math.round(rpm).toLocaleString()} rpm`, cx, cy - s * 0.12);
   g.fillStyle = '#fff'; g.font = `300 ${s * 0.16}px -apple-system, sans-serif`;
@@ -920,10 +936,10 @@ function drawGauge(ts) {
   const gy = cy + s * 0.37;
   g.beginPath(); g.arc(cx, gy, s * 0.065, 0, Math.PI * 2); g.fillStyle = '#1c1f26'; g.fill();
   g.fillStyle = running ? '#fff' : '#5a5f68'; g.font = `700 ${s * 0.08}px -apple-system, sans-serif`;
-  g.fillText(running && sim ? String(sim.gear) : 'N', cx, gy + 1);
+  g.fillText(running ? String(eng.gear) : 'N', cx, gy + 1);
   const bx = cx + s * 0.12, bw = s * 0.22, bh = s * 0.012;
   g.fillStyle = '#1c1f26'; g.fillRect(bx, gy - bh / 2, bw, bh);
-  g.fillStyle = '#0a84ff'; g.fillRect(bx, gy - bh / 2, bw * (running && sim ? sim.throttle : 0), bh);
+  g.fillStyle = '#0a84ff'; g.fillRect(bx, gy - bh / 2, bw * (running ? eng.thr : 0), bh);
   g.fillStyle = '#8a8f98'; g.font = `${s * 0.032}px -apple-system, sans-serif`;
   g.fillText('THROTTLE', bx + bw / 2, gy + s * 0.045);
 
@@ -934,8 +950,8 @@ function drawGauge(ts) {
 
 function bindPedal(id, val) {
   const b = $(id);
-  const down = (e) => { e.preventDefault(); ensureAudio(); pedal = val; b.classList.add('press'); };
-  const up = () => { pedal = 0; b.classList.remove('press'); };
+  const down = (e) => { e.preventDefault(); ensureAudio(); pedal = val; sendCtl(); b.classList.add('press'); };
+  const up = () => { pedal = 0; sendCtl(); b.classList.remove('press'); };
   b.addEventListener('pointerdown', down);
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.addEventListener(t, up));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -952,9 +968,9 @@ function init() {
   bindRange('#vol', 'volume', applyChain);
   bindRange('#tone', 'tone', applyChain);
   bindRange('#bass', 'bass', applyChain);
-  bindRange('#pops', 'pops');
-  document.querySelectorAll('.seg button').forEach((b, i) => b.addEventListener('click', () => { S.shift = i; saveS(); render(); }));
-  $('#virtual').addEventListener('change', (e) => { S.virtual = e.target.checked; saveS(); render(); });
+  bindRange('#pops', 'pops', sendCtl);
+  document.querySelectorAll('.seg button').forEach((b, i) => b.addEventListener('click', () => { S.shift = i; saveS(); sendCtl(); render(); }));
+  $('#virtual').addEventListener('change', (e) => { S.virtual = e.target.checked; saveS(); sendCtl(); render(); });
   render();
   requestAnimationFrame(drawGauge);
 }
