@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="엔진사운드">
+<meta name="theme-color" content="#0e1014">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAFB0lEQVR4nO3dsW4UMRRGYQdRE5BIh0SDaGhoKHj/giINDQ2iQaKCAuUFEIXRaEj2n4xnbN977fNVaXY10Rxde2dnd6+ePX+ZgEueWB8A/CIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSE+tD8DG3Ye3pQ+5vv3a4kg8u5rkO8EO1LBthlZGjqN6EMqooYwWR7cglJFCGScO8yzWxkgkfByumngodCWB43CexVrQRELGESiLtXCJBIsjaBZrgRKJdIV0gDJSSq9ev7E+hL1iXCEdI4tF7uPH92/WB/KIAJNjpDLe/fyz/O1/hLjec4yURfq/jDW3I8Tv5BisjA1uR4jTydGhjKJXDeePR42NhcP54S6OdllUfA154CAfjSNzlYivOFqU0fS6ws4D3llG5qcPR3HULaPztaaNgy8qI3PSh5c4apVhfv3x4T9yII7kow8XcVQpwzyLteU/OlZGZt6HfRzny3CVxdrdh7dn4kjWfRhf5xi4jFTj2GwvgVhOjpNleM7inpPn2Gp+mE2OecpIp8+u1fyI8a7sWqwsFrkPt1fKL7KZHIfHRtAyFssI+fL5U9EDTaoy2HNMW8bi7vev/Me79x+LHth589F7clDGUkZyPz/8vmW/uL79OmQZWWkfPXWNY/KPLz8sIyvqo+fw6BfHPDfvXKTKyHz24XpZGWZsbJeRynemfXSKY+YF5dEyrl/clD5nn+HRIw7K2JDLOPAatUMfHpeV2crIzN+gf6h5HNPuQ1usJve0Hh7uJscYY+NYGd6GR9s4SsfGzGVkpX00HR7uJkd0HVaTbhrGMeHYqFKGn+HhZXJQxpqTzYeXOKIbaTVZtIqjaE2JPjZalFE0PBqtLEyOs4acGVmTOOYZG03LMB8eTI7jBp4ZGXEcNHwZyTyOoGtKtzJG+zjk8O+0uZ0Z1bcdLCtl3JbRgmUc4dYUkzIMVxYmx15TzYyschyjbjiilFF322E2OQKtKeZlTPcVDFGYl2Eo3lcwtHCxgOsXNzOXkYhj4/RPXkaqu6yE240+evo3uC2j4p7UZs/hYTcaqwyTPemkG9JYZViZMQ7K2GnGOA6bqow0YRxnxsaZx0Y0XRzYjzggEQck4oBEHJCIA9J0cZy5VsF1DuCfGeM4NgBmGxtpzjhS+ZmesIwU7vdWKtp/vj2UYfJ7KzXj8HCXRpE9Z91DGUUq3vkx+22C+dyre0i7H44vs8eR0cFFk25IsUfUnw6ditVvSlaOI9yedDB170NmWYFkGQcryx6Gv1PM5IBUPw62HVaqf/DJeHKwsmwzXFOSeRzwjDggNYmjaNvByqIUrSktPmnN5IDUKg6Gx0nmYyMxObDBSxwMjzXbV7CLq2fPX7Z79p2nnOtmF+1MpN2X/hjf7EMWG358/2Y7QtpOjrQ5PChjp41Emn5XmM3kIIsiuYD+U6T55Ej/Dw+yOONeH62/YrDf5CCL8zqPkB6TA0F5uc4Bh4gDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCD9BT6Mrih88QczAAAAAElFTkSuQmCC">
+<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAFB0lEQVR4nO3dsW4UMRRGYQdRE5BIh0SDaGhoKHj/giINDQ2iQaKCAuUFEIXRaEj2n4xnbN977fNVaXY10Rxde2dnd6+ePX+ZgEueWB8A/CIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSE+tD8DG3Ye3pQ+5vv3a4kg8u5rkO8EO1LBthlZGjqN6EMqooYwWR7cglJFCGScO8yzWxkgkfByumngodCWB43CexVrQRELGESiLtXCJBIsjaBZrgRKJdIV0gDJSSq9ev7E+hL1iXCEdI4tF7uPH92/WB/KIAJNjpDLe/fyz/O1/hLjec4yURfq/jDW3I8Tv5BisjA1uR4jTydGhjKJXDeePR42NhcP54S6OdllUfA154CAfjSNzlYivOFqU0fS6ws4D3llG5qcPR3HULaPztaaNgy8qI3PSh5c4apVhfv3x4T9yII7kow8XcVQpwzyLteU/OlZGZt6HfRzny3CVxdrdh7dn4kjWfRhf5xi4jFTj2GwvgVhOjpNleM7inpPn2Gp+mE2OecpIp8+u1fyI8a7sWqwsFrkPt1fKL7KZHIfHRtAyFssI+fL5U9EDTaoy2HNMW8bi7vev/Me79x+LHth589F7clDGUkZyPz/8vmW/uL79OmQZWWkfPXWNY/KPLz8sIyvqo+fw6BfHPDfvXKTKyHz24XpZGWZsbJeRynemfXSKY+YF5dEyrl/clD5nn+HRIw7K2JDLOPAatUMfHpeV2crIzN+gf6h5HNPuQ1usJve0Hh7uJscYY+NYGd6GR9s4SsfGzGVkpX00HR7uJkd0HVaTbhrGMeHYqFKGn+HhZXJQxpqTzYeXOKIbaTVZtIqjaE2JPjZalFE0PBqtLEyOs4acGVmTOOYZG03LMB8eTI7jBp4ZGXEcNHwZyTyOoGtKtzJG+zjk8O+0uZ0Z1bcdLCtl3JbRgmUc4dYUkzIMVxYmx15TzYyschyjbjiilFF322E2OQKtKeZlTPcVDFGYl2Eo3lcwtHCxgOsXNzOXkYhj4/RPXkaqu6yE240+evo3uC2j4p7UZs/hYTcaqwyTPemkG9JYZViZMQ7K2GnGOA6bqow0YRxnxsaZx0Y0XRzYjzggEQck4oBEHJCIA9J0cZy5VsF1DuCfGeM4NgBmGxtpzjhS+ZmesIwU7vdWKtp/vj2UYfJ7KzXj8HCXRpE9Z91DGUUq3vkx+22C+dyre0i7H44vs8eR0cFFk25IsUfUnw6ditVvSlaOI9yedDB170NmWYFkGQcryx6Gv1PM5IBUPw62HVaqf/DJeHKwsmwzXFOSeRzwjDggNYmjaNvByqIUrSktPmnN5IDUKg6Gx0nmYyMxObDBSxwMjzXbV7CLq2fPX7Z79p2nnOtmF+1MpN2X/hjf7EMWG358/2Y7QtpOjrQ5PChjp41Emn5XmM3kIIsiuYD+U6T55Ej/Dw+yOONeH62/YrDf5CCL8zqPkB6TA0F5uc4Bh4gDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCD9BT6Mrih88QczAAAAAElFTkSuQmCC">
+<title>엔진 사운드</title>
+<style>
+  :root { color-scheme: dark; --bg:#0e1014; --card:#171a20; --sub:#8a8f98; --blue:#0a84ff; --red:#ff453a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:var(--bg); color:#fff; font-family:-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+         padding: calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 40px); -webkit-user-select:none; user-select:none; }
+  .head { display:flex; align-items:center; justify-content:space-between; }
+  .head h1 { font-size:22px; margin:0; letter-spacing:.5px; }
+  #status { font-size:12px; color:var(--sub); background:var(--card); padding:5px 10px; border-radius:12px; }
+  #gauge { width:100%; aspect-ratio: 1 / .97; display:block; margin-top:6px; }
+  #engName { text-align:center; font-size:20px; font-weight:700; }
+  #engDesc { text-align:center; font-size:13px; color:var(--sub); margin-top:3px; }
+  #startBtn { width:100%; height:60px; margin-top:16px; border:0; border-radius:16px; background:var(--red); color:#fff; font-size:19px; font-weight:700; }
+  #startBtn.on { background:#3a3f48; }
+  #pedals { gap:12px; margin-top:12px; }
+  #pedals button { height:84px; border:0; border-radius:16px; color:#fff; font-size:17px; font-weight:700; touch-action:none; }
+  #brake { flex:1; background:#3a3f48; } #gas { flex:2; background:var(--blue); }
+  #pedals button.press { opacity:.55; transform:scale(.98); }
+  h2 { font-size:17px; margin:30px 0 4px; }
+  .cat { font-size:13px; font-weight:700; color:var(--sub); margin:16px 0 6px; }
+  .row { background:var(--card); border-radius:14px; padding:12px 16px; margin-bottom:7px; border:2px solid transparent; }
+  .row.sel { background:#1f2a3a; border-color:var(--blue); }
+  .nm { font-size:16px; font-weight:700; } .sub { font-size:12px; color:var(--sub); margin-top:2px; }
+  .add { display:block; text-align:center; padding:14px; border:2px dashed #3a3f48; border-radius:14px; color:var(--blue); font-weight:600; }
+  .add input { display:none; }
+  .box { background:var(--card); border-radius:14px; padding:14px 16px; margin-top:10px; }
+  .lbl { font-size:13px; color:var(--sub); margin:12px 0 4px; } .box .lbl:first-child { margin-top:0; }
+  input[type=range] { width:100%; accent-color:var(--blue); }
+  .seg { display:flex; gap:8px; } .seg button { flex:1; height:42px; border:0; border-radius:10px; background:#252a33; color:#fff; font-size:15px; }
+  .seg button.sel { background:var(--blue); }
+  .sw { display:flex; align-items:center; justify-content:space-between; margin-top:14px; }
+  .sw input { width:22px; height:22px; accent-color:var(--blue); }
+  .txt { width:100%; padding:10px; border-radius:10px; border:0; background:#252a33; color:#fff; font-size:15px; -webkit-user-select:text; user-select:text; }
+  .del { margin-top:12px; width:100%; height:40px; border:0; border-radius:10px; background:#3a1f1f; color:#ff6b62; font-size:14px; }
+  .help { font-size:12.5px; color:var(--sub); line-height:1.6; }
+  #busy { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:9; font-size:16px; }
+</style>
+</head>
+<body>
+  <div class="head"><h1>ENGINE SOUND</h1><span id="status">대기</span></div>
+  <canvas id="gauge"></canvas>
+  <div id="engName"></div>
+  <div id="engDesc"></div>
+  <button id="startBtn">▶  시동 걸기</button>
+  <div id="pedals" style="display:none"><button id="brake">브레이크</button><button id="gas">액셀 (누르고 있기)</button></div>
+
+  <h2>엔진 선택</h2>
+  <div id="list"></div>
+
+  <h2>사운드 조정</h2>
+  <div class="box">
+    <div id="customEdit"></div>
+    <div class="lbl">볼륨</div><input id="vol" type="range" min="0" max="1" step="0.01">
+    <div class="lbl">톤 (어둡게 ↔ 밝게)</div><input id="tone" type="range" min="0" max="1" step="0.01">
+    <div class="lbl">저음 강조</div><input id="bass" type="range" min="0" max="1" step="0.01">
+    <div class="lbl">팝·크래클 양</div><input id="pops" type="range" min="0" max="3" step="0.1">
+    <div class="lbl">변속 성향</div>
+    <div class="seg"><button>컴포트</button><button>노멀</button><button>스포츠</button></div>
+    <label class="sw"><span>가상 페달 모드 <span class="sub">(주차 상태 테스트용)</span></span><input id="virtual" type="checkbox"></label>
+  </div>
+
+  <h2>사용법</h2>
+  <div class="box help">
+    · 폰을 CarPlay / Android Auto / 블루투스로 차에 연결하면 소리가 차 스피커로 나옵니다.<br>
+    · 주행 중에는 <b>이 화면을 켜 둔 채</b> 거치대에 두세요. 다른 앱으로 넘어가거나 화면이 꺼지면 속도 반영이 멈춥니다.<br>
+    · 처음엔 주차 상태에서 '가상 페달 모드'로 소리와 볼륨을 맞춘 뒤 주행하세요.<br>
+    · 내 사운드: 일정한 rpm으로 녹음한 엔진 소리(1~5초)를 올리고 '녹음된 rpm'을 맞추면 그 소리로 재생됩니다.<br>
+    · 아이폰은 무음 스위치가 켜져 있어도 재생되지만, 안 들리면 무음 스위치를 꺼 보세요.
+  </div>
+  <div id="busy"><span id="busyMsg">사운드 준비 중…</span></div>
+<script>
+// ===== 엔진 사운드 합성기 (브라우저에서 직접 생성, 외부 음원 없음) =====
+const SR = 44100;
+const LOOP_SEC = 0.8;
+
+function makeRng(seed) {
+  let a = seed >>> 0, spare = null;
+  const u = () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const n = () => {
+    if (spare !== null) { const s = spare; spare = null; return s; }
+    let x, y, r;
+    do { x = u() * 2 - 1; y = u() * 2 - 1; r = x * x + y * y; } while (r >= 1 || r === 0);
+    const m = Math.sqrt(-2 * Math.log(r) / r);
+    spare = y * m; return x * m;
+  };
+  return { u, n };
+}
+
+function biquad(type, f, q = Math.SQRT1_2) {
+  f = Math.min(f, SR * 0.45);
+  const w = 2 * Math.PI * f / SR, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q);
+  let b0, b1, b2;
+  if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
+  else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
+  const a0 = 1 + al;
+  return [b0 / a0, b1 / a0, b2 / a0, (-2 * c) / a0, (1 - al) / a0];
+}
+
+// circular=true 이면 3바퀴 돌려 정상상태를 취함 → 루프 이음매 없음
+function filt(x, co, circular) {
+  const n = x.length, reps = circular ? 3 : 1, y = new Float32Array(n);
+  const [b0, b1, b2, a1, a2] = co;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let r = 0; r < reps; r++) {
+    for (let i = 0; i < n; i++) {
+      const xi = x[i];
+      const yi = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = xi; y2 = y1; y1 = yi;
+      if (r === reps - 1) y[i] = yi;
+    }
+  }
+  return y;
+}
+const band = (x, lo, hi, circ) => filt(filt(x, biquad('hp', lo), circ), biquad('lp', hi), circ);
+const noise = (n, R) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = R.n(); return a; };
+const std = (x) => { let s = 0, s2 = 0; for (const v of x) { s += v; s2 += v * v; } const m = s / x.length; return Math.sqrt(Math.max(s2 / x.length - m * m, 0)); };
+const peakNorm = (x, k = 0.9) => { let m = 1e-9; for (const v of x) m = Math.max(m, Math.abs(v)); for (let i = 0; i < x.length; i++) x[i] *= k / m; return x; };
+
+function kernel(fr, tauMs, noiseAmt, R) {
+  const tau = tauMs / 1000, n = Math.floor(SR * tau * 7), k = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    let v = Math.sin(2 * Math.PI * fr * t) * Math.exp(-t / tau)
+      + 0.45 * Math.sin(2 * Math.PI * fr * 2.07 * t) * Math.exp(-t / (tau * 0.5))
+      + 0.25 * Math.sin(2 * Math.PI * fr * 0.5 * t) * Math.exp(-t / (tau * 1.6))
+      + noiseAmt * R.n() * Math.exp(-t / (tau * 0.35));
+    k[i] = v * (1 - Math.exp(-t / 0.00025));
+  }
+  return peakNorm(k, 1);
+}
+
+// 점화 시점(샘플 인덱스) 목록
+function firings(phase, off) {
+  const idx = [];
+  let prev = Math.floor(phase[0] - off);
+  for (let i = 1; i < phase.length; i++) {
+    const f = Math.floor(phase[i] - off);
+    if (f > prev) idx.push(i);
+    prev = f;
+  }
+  return idx;
+}
+
+function addKernel(out, pos, ker, amp, circular) {
+  const n = out.length;
+  for (let j = 0; j < ker.length; j++) {
+    let p = pos + j;
+    if (p >= n) { if (!circular) break; p %= n; }
+    out[p] += ker[j] * amp;
+  }
+}
+
+function renderEngine(E, rpm, n, load, R, circular, kernels) {
+  const phase = new Float64Array(n);
+  const rpmAt = (i) => (typeof rpm === 'number' ? rpm : rpm[i]);
+  if (circular) {
+    const cyc = n * (rpm / 120) / SR;
+    for (let i = 0; i < n; i++) phase[i] = (i + 1) * cyc / n;
+  } else {
+    let acc = 0;
+    for (let i = 0; i < n; i++) { acc += rpm[i] / 120 / SR; phase[i] = acc; }
+  }
+  const nb = E.res.length;
+  const jitter = (E.jitter ?? 0.06) * (load ? 1 : 2.5);
+  const ampL = load ? 1 : 0.45;
+  const bdel = E.bankDelay || new Array(nb).fill(0);
+  const out = new Float32Array(n);
+  for (const [angle, bank, delay, gain] of E.cyl) {
+    const b = bank % nb;
+    const d = Math.round((delay + bdel[b]) / 1000 * SR);
+    for (const i of firings(phase, angle / 720)) {
+      let p = i + d;
+      if (p >= n) { if (!circular) continue; p %= n; }
+      addKernel(out, p, kernels[b], gain * ampL * (1 + jitter * R.n()), circular);
+    }
+  }
+
+  let meanRpm = 0;
+  for (let i = 0; i < n; i += 64) meanRpm += rpmAt(i);
+  meanRpm /= Math.ceil(n / 64);
+  const rel = meanRpm / E.red;
+  const s = std(out) + 1e-9;
+
+  const mech = band(noise(n, R), 3000, 9000, circular);
+  const ms = std(mech) + 1e-9;
+  for (let i = 0; i < n; i++) out[i] += 0.08 * s * (mech[i] / ms) * 0.25 * (0.5 + rel);
+  if (load) {
+    const intake = band(noise(n, R), 300, 1800, circular);
+    const is = std(intake) + 1e-9;
+    for (let i = 0; i < n; i++) out[i] += 0.25 * s * (intake[i] / is) * 0.25 * rel;
+  }
+  if (E.clatter) {
+    const cl = band(noise(n, R), 2500, 7000, circular);
+    const cs = std(cl) + 1e-9;
+    const env = new Float32Array(n);
+    const dk = new Float32Array(Math.floor(SR * 0.004)).map((_, j) => Math.exp(-j / (SR * 0.001)));
+    for (const [angle] of E.cyl) for (const i of firings(phase, angle / 720)) addKernel(env, i, dk, 1, circular);
+    for (let i = 0; i < n; i++) out[i] += 0.9 * s * (cl[i] / cs) * 0.25 * env[i] * E.clatter;
+  }
+  for (const [key, ratio, base] of [['turbo', 0.42, 0.05], ['supercharger', 0.33, 0.09]]) {
+    if (!E[key]) continue;
+    const amt = base * E[key] * Math.pow(rel, 1.5) * (load ? 1 : (key === 'turbo' ? 0.15 : 0.6)) * s * 6;
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      let f = rpmAt(i) * ratio;
+      if (circular) f = Math.round(f * n / SR) * SR / n;
+      ph += 2 * Math.PI * f / SR;
+      out[i] += amt * (Math.sin(ph) + 0.3 * Math.sin(2 * ph));
+    }
+  }
+
+  let cutoff = (load ? E.mon : E.moff) * (0.8 + 0.4 * rel);
+  let y = filt(out, biquad('lp', cutoff), circular);
+  y = filt(y, biquad('hp', 35), circular);
+  const sorted = Float32Array.from(y, Math.abs).sort();
+  const p = sorted[Math.floor(sorted.length * 0.997)] + 1e-9;
+  const t14 = Math.tanh(1.4);
+  for (let i = 0; i < n; i++) y[i] = Math.tanh(1.4 * y[i] / p) / t14;
+  return y;
+}
+
+function rpmPoints(idle, red) {
+  const top = red * 1.06;
+  const count = Math.max(5, Math.ceil(Math.log(top / idle) / Math.log(1.5)) + 1);
+  const r = Math.pow(top / idle, 1 / (count - 1));
+  return Array.from({ length: count }, (_, k) => Math.round(idle * Math.pow(r, k) / 10) * 10);
+}
+
+function makeLoop(E, rpm, load, R, kernels) {
+  const fc = rpm / 120;
+  const cycles = Math.max(1, Math.round(fc * LOOP_SEC));
+  const n = Math.round(cycles / fc * SR);
+  const rpmEff = cycles / n * SR * 120;
+  const x = renderEngine(E, rpmEff, n, load, R, true, kernels);
+  const level = (0.3 + 0.7 * Math.min(rpm / E.red, 1)) * (load ? 1 : 0.5);
+  for (let i = 0; i < n; i++) x[i] *= level;
+  return x;
+}
+
+function makeUpshift(E, R, kernels) {
+  const n = Math.floor(0.55 * SR), red = E.red, rpm = new Float32Array(n);
+  for (let i = 0; i < n; i++) rpm[i] = red * 0.85 - red * 0.27 * Math.min(i / SR / 0.1, 1);
+  const x = renderEngine(E, rpm, n, true, R, false, kernels);
+  let hiss = null;
+  if (E.bov) { hiss = peakNorm(band(noise(n, R), 1800, 7000, false), 1); }
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const env = (t < 0.012 ? 1 : 0.25 + 0.75 * Math.exp(-(t - 0.012) / 0.05)) * Math.exp(-t / 0.2);
+    x[i] = x[i] * env + 0.35 * Math.sin(2 * Math.PI * 50 * t) * Math.exp(-t / 0.04);
+    if (hiss) {
+      const be = Math.min(Math.max((t - 0.03) / 0.015, 0), 1) * Math.exp(-Math.max(t - 0.045, 0) / 0.16);
+      x[i] += 1.5 * hiss[i] * be;
+    }
+  }
+  return peakNorm(x, 0.9);
+}
+
+function makeBlip(E, R, kernels) {
+  const n = Math.floor(0.6 * SR), red = E.red, lo = red * 0.35, hi = red * 0.72, rpm = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    rpm[i] = t < 0.13 ? lo + (hi - lo) * Math.pow(t / 0.13, 0.7) : hi - (hi - lo) * 0.55 * Math.min((t - 0.13) / 0.45, 1);
+  }
+  const x = renderEngine(E, rpm, n, true, R, false, kernels);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    x[i] *= Math.min(t / 0.015, 1) * Math.exp(-Math.max(t - 0.14, 0) / 0.16);
+  }
+  return peakNorm(x, 0.85);
+}
+
+function makePop(E, R, dur) {
+  const n = Math.floor(dur * SR);
+  const f0 = E.res[0] * (0.4 + 0.3 * R.u());
+  const x = peakNorm(filt(noise(n, R), biquad('lp', 2500), false), 1);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    x[i] = (x[i] * Math.exp(-t / (dur / 5)) + 0.7 * Math.sin(2 * Math.PI * f0 * t) * Math.exp(-t / (dur / 4)))
+      * (1 - Math.exp(-t / 0.0004));
+  }
+  return peakNorm(x, 0.95);
+}
+
+/** 엔진 하나의 사운드 팩(Float32Array들) 생성 */
+function buildPack(E) {
+  let seed = 0;
+  for (const ch of E.id) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+  const R = makeRng(seed);
+  const kernels = E.res.map((f) => kernel(f, E.tau, E.noise ?? 0.6, R));
+  const on = [], off = [];
+  for (const r of rpmPoints(E.idle, E.red)) {
+    on.push({ rpm: r, data: makeLoop(E, r, true, R, kernels) });
+    off.push({ rpm: r, data: makeLoop(E, r, false, R, kernels) });
+  }
+  return {
+    on, off,
+    up: makeUpshift(E, R, kernels),
+    down: makeBlip(E, R, kernels),
+    pops: [0.05, 0.08, 0.065, 0.11].map((d) => makePop(E, R, d)),
+  };
+}
+
+// ===== 엔진 목록 =====
+const even = (count, alt) => Array.from({ length: count }, (_, i) => [i * 720 / count, alt ? i % 2 : 0, 0, 1]);
+const withGains = (cyl, gains) => cyl.map((c, i) => [c[0], c[1], c[2], gains[i]]);
+const XP_ORDER = [1, 8, 4, 3, 6, 5, 7, 2];
+const XP = (gains) => XP_ORDER.map((c, i) => [i * 90, c % 2 ? 0 : 1, 0, gains[i]]);
+const STD = [3.5, 2.2, 1.6, 1.25, 1.0, 0.83];
+const SPORT = [3.13, 2.59, 1.88, 1.48, 1.18, 0.98, 0.84];
+const AUTO8 = [4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67];
+
+const ENGINES = [
+  { id: 'i3_turbo', name: '직렬 3기통 터보', cat: '직렬 엔진', desc: '소형 터보 · 경쾌한 그르렁', cyl: withGains(even(3), [1, 0.9, 1.08]), res: [175], tau: 6.5, red: 6500, idle: 900, mon: 4200, moff: 1600, turbo: 0.9, bov: 1, gears: STD, fd: 4.0 },
+  { id: 'i4_na', name: '직렬 4기통 자연흡기', cat: '직렬 엔진', desc: '고회전 NA · 맑은 고음', cyl: withGains(even(4), [1, 0.96, 1.03, 0.98]), res: [230], tau: 5, red: 8000, idle: 850, mon: 5500, moff: 1900, gears: SPORT.slice(0, 6), fd: 4.3 },
+  { id: 'i4_turbo', name: '직렬 4기통 터보 (핫해치)', cat: '직렬 엔진', desc: '팝·크래클 + 블로오프', cyl: withGains(even(4), [1, 0.94, 1.05, 0.97]), res: [190], tau: 6, red: 6800, idle: 800, mon: 4500, moff: 1700, turbo: 1, bov: 1, gears: SPORT, fd: 3.6, pops: 1.5 },
+  { id: 'i5_turbo', name: '직렬 5기통 터보 (랠리)', cat: '직렬 엔진', desc: '5기통 특유의 워블', cyl: withGains(even(5), [1, 0.9, 1.1, 0.95, 1.05]), res: [215], tau: 6, red: 7000, idle: 850, mon: 5000, moff: 1800, turbo: 1, bov: 1, gears: SPORT, fd: 3.5, pops: 1.2 },
+  { id: 'i6_na', name: '직렬 6기통 자연흡기', cat: '직렬 엔진', desc: '실키 식스 · 부드러운 고회전', cyl: even(6), res: [300], tau: 4.2, red: 8000, idle: 800, mon: 6500, moff: 2200, gears: SPORT, fd: 3.6 },
+  { id: 'i6_tt', name: '직렬 6기통 트윈터보', cat: '직렬 엔진', desc: '두터운 중저음 + 터보 휘슬', cyl: even(6).map((c, i) => [c[0], i < 3 ? 0 : 1, 0, 1]), res: [260, 275], tau: 5, red: 7200, idle: 750, mon: 5000, moff: 1800, turbo: 1, bov: 1, gears: AUTO8, fd: 3.15, pops: 1 },
+  { id: 'i4_diesel', name: '직렬 4기통 디젤', cat: '직렬 엔진', desc: '디젤 노킹 · 저회전 토크', cyl: withGains(even(4), [1, 0.95, 1.04, 0.98]), res: [200], tau: 5, red: 4600, idle: 750, mon: 3000, moff: 1300, turbo: 0.6, clatter: 1, gears: AUTO8, fd: 2.8 },
+  { id: 'v8_cross', name: 'V8 크로스플레인 (머슬카)', cat: 'V8', desc: '묵직한 두두둥 버블', cyl: XP([1, 0.95, 1.05, 0.97, 1.02, 0.96, 1.04, 0.99]), res: [135, 150], bankDelay: [0, 0.9], tau: 8.5, red: 6800, idle: 700, mon: 3600, moff: 1200, gears: STD, fd: 3.4, jitter: 0.12, pops: 1 },
+  { id: 'v8_sc', name: 'V8 슈퍼차저', cat: 'V8', desc: '머슬 버블 + 슈퍼차저 와인', cyl: XP([1, 0.95, 1.05, 0.97, 1.02, 0.96, 1.04, 0.99]), res: [140, 155], bankDelay: [0, 0.9], tau: 8, red: 6500, idle: 750, mon: 3800, moff: 1300, supercharger: 1, gears: AUTO8, fd: 3.2, jitter: 0.1, pops: 1.2 },
+  { id: 'v8_flat', name: 'V8 플랫플레인 (슈퍼카)', cat: 'V8', desc: '날카롭고 높은 레이싱 사운드', cyl: even(8, true), res: [265, 280], bankDelay: [0, 0.3], tau: 4.5, red: 8800, idle: 1000, mon: 7000, moff: 2400, gears: SPORT, fd: 3.7, pops: 1.3 },
+  { id: 'v8_tt', name: 'V8 트윈터보 (GT)', cat: 'V8', desc: '두꺼운 저음 + 터보', cyl: XP([1, 0.97, 1.03, 0.98, 1.01, 0.97, 1.03, 0.99]), res: [150, 165], bankDelay: [0, 0.8], tau: 7.5, red: 7200, idle: 750, mon: 4000, moff: 1400, turbo: 1, bov: 1, gears: AUTO8, fd: 2.9, pops: 1.5 },
+  { id: 'v6_tt', name: 'V6 트윈터보', cat: 'V6·V10·V12·박서', desc: '단단한 중음 + 터보', cyl: even(6, true), res: [240, 255], bankDelay: [0, 0.4], tau: 5.5, red: 7000, idle: 800, mon: 4800, moff: 1800, turbo: 1, bov: 1, gears: SPORT, fd: 3.4, pops: 1 },
+  { id: 'v10_na', name: 'V10 자연흡기 (슈퍼카)', cat: 'V6·V10·V12·박서', desc: '9천rpm 가까이 치솟는 비명', cyl: even(10, true), res: [330, 350], bankDelay: [0, 0.25], tau: 3.6, red: 8700, idle: 1000, mon: 8000, moff: 2600, gears: SPORT, fd: 3.4, pops: 1.6 },
+  { id: 'v12_na', name: 'V12 자연흡기 (GT)', cat: 'V6·V10·V12·박서', desc: '가장 매끄럽고 웅장한 고음', cyl: even(12, true), res: [385, 400], bankDelay: [0, 0.2], tau: 3.0, red: 9000, idle: 950, mon: 9000, moff: 2800, gears: SPORT, fd: 3.2, pops: 1 },
+  { id: 'h4_turbo', name: '수평대향 4기통 터보 (랠리)', cat: 'V6·V10·V12·박서', desc: '부등장 헤더의 럼블', cyl: [[0, 0, 0, 1], [180, 1, 1.9, 0.92], [360, 0, 0.5, 1.06], [540, 1, 2.7, 0.95]], res: [160, 175], tau: 7, red: 7000, idle: 850, mon: 4200, moff: 1500, turbo: 1, bov: 1, gears: STD, fd: 3.9, jitter: 0.1, pops: 1 },
+  { id: 'h6_na', name: '수평대향 6기통 (스포츠카)', cat: 'V6·V10·V12·박서', desc: '금속성 고회전 사운드', cyl: even(6, true), res: [290, 305], bankDelay: [0, 0.3], tau: 4.2, red: 9000, idle: 900, mon: 7500, moff: 2400, gears: SPORT, fd: 3.9, pops: 1 },
+  { id: 'rotary', name: '2로터 로터리', cat: '특수', desc: '브랩브랩 · 초고회전', cyl: [[0, 0, 0, 1], [360, 0, 0, 1], [180, 1, 0, 0.95], [540, 1, 0, 0.95]], res: [420, 440], tau: 2.6, noise: 1.6, red: 9000, idle: 950, mon: 8000, moff: 2500, gears: SPORT.slice(0, 5), fd: 4.1, jitter: 0.18, pops: 2 },
+  { id: 'vtwin', name: 'V트윈 45° (크루저 바이크)', cat: '특수', desc: '포테이토-포테이토 공회전', cyl: [[0, 0, 0, 1], [405, 0, 0, 0.9]], res: [105], tau: 11, red: 5800, idle: 900, mon: 2800, moff: 1000, gears: [3.0, 2.0, 1.5, 1.2, 1.0, 0.85], fd: 3.0, jitter: 0.15, pops: 1.2 },
+];
+
+
+// ===== 저장/설정 =====
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+};
+const S = Object.assign(
+  { engine: 'v8_cross', volume: 0.85, tone: 0.6, bass: 0.5, pops: 1, shift: 1, virtual: false },
+  store.get('es_settings', {})
+);
+const saveS = () => store.set('es_settings', S);
+let customs = store.get('es_customs', []); // [{id,name,baseRpm,redline}]
+const saveCustoms = () => store.set('es_customs', customs);
+
+const idb = {
+  db: null,
+  async open() {
+    if (this.db) return this.db;
+    this.db = await new Promise((res, rej) => {
+      const r = indexedDB.open('engine-sound', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('sounds');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return this.db;
+  },
+  async op(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('sounds', mode);
+      const req = fn(tx.objectStore('sounds'));
+      tx.oncomplete = () => res(req && req.result);
+      tx.onerror = () => rej(tx.error);
+    });
+  },
+  put(id, buf) { return this.op('readwrite', (s) => s.put(buf, id)); },
+  get(id) { return this.op('readonly', (s) => s.get(id)); },
+  del(id) { return this.op('readwrite', (s) => s.delete(id)); },
+};
+
+// ===== 가상 변속기 =====
+class VehicleSim {
+  constructor(spec) {
+    this.spec = spec; this.gear = 1; this.rpm = spec.idle; this.throttle = 0; this.overrun = false;
+    this.v = 0; this.target = 0; this.accel = 0; this.time = 0; this.lastShift = -10;
+    this.shiftMode = 1; this.tau = 0.6; this.onShift = null;
+  }
+  lp(dt, tau) { return 1 - Math.exp(-dt / tau); }
+  raw(g) { const s = this.spec; return this.v / s.tire * 60 * s.gears[g - 1] * s.fd; }
+  step(dt) {
+    const s = this.spec;
+    this.time += dt;
+    const prev = this.v;
+    this.v += (this.target - this.v) * this.lp(dt, this.tau);
+    this.accel += ((this.v - prev) / dt - this.accel) * this.lp(dt, 0.3);
+    this.throttle += (Math.min(Math.max(this.accel / 3, 0), 1) - this.throttle) * this.lp(dt, 0.15);
+    this.overrun = this.accel < -0.4;
+    this.updateGear();
+    let t = this.raw(this.gear);
+    if (this.gear === 1 && this.v < 4) t = Math.max(t, s.idle + this.throttle * s.red * 0.35);
+    t = Math.min(Math.max(t, s.idle), s.red);
+    this.rpm += (t - this.rpm) * this.lp(dt, 0.12);
+  }
+  updateGear() {
+    if (this.v < 1.5) { this.gear = 1; return; }
+    if (this.time - this.lastShift < 0.5) return;
+    const m = Math.min(Math.max(this.shiftMode, 0), 2), red = this.spec.red;
+    const upL = [0.33, 0.40, 0.55][m], upH = [0.72, 0.92, 0.97][m], dn = [0.20, 0.25, 0.33][m];
+    const upAt = red * (upL + (upH - upL) * this.throttle), r = this.raw(this.gear);
+    if (r > upAt && this.gear < this.spec.gears.length) this.shift(this.gear + 1);
+    else if (this.gear > 1 && this.throttle > 0.8 && r < red * 0.5 && this.raw(this.gear - 1) < red * upH * 0.85) this.shift(this.gear - 1);
+    else if (this.gear > 1 && r < red * dn) this.shift(this.gear - 1);
+  }
+  shift(to) { const up = to > this.gear; this.gear = to; this.lastShift = this.time; this.onShift && this.onShift(up); }
+}
+
+// ===== 오디오 =====
+let ctx = null, chain = null, silentEl = null;
+function ensureAudio() {
+  if (!ctx) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const bus = ctx.createGain();
+    const tone = ctx.createBiquadFilter(); tone.type = 'lowpass';
+    const bass = ctx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 140;
+    const vol = ctx.createGain();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10; comp.ratio.value = 4;
+    bus.connect(tone).connect(bass).connect(vol).connect(comp).connect(ctx.destination);
+    chain = { bus, tone, bass, vol };
+    applyChain();
+    // iOS 무음 스위치 우회: 무음 오디오 요소를 재생해 미디어 재생 모드로 전환
+    silentEl = new Audio(silentWavUrl());
+    silentEl.loop = true;
+    silentEl.setAttribute('playsinline', '');
+  }
+  if (ctx.state !== 'running') ctx.resume();
+  silentEl.play().catch(() => { });
+}
+function applyChain() {
+  if (!chain) return;
+  chain.tone.frequency.value = 1200 * Math.pow(2, S.tone * 3.6);
+  chain.bass.gain.value = (S.bass - 0.5) * 24;
+  chain.vol.gain.value = S.volume * 1.2;
+}
+function silentWavUrl() {
+  const n = 4410, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function toBuf(data) {
+  const b = ctx.createBuffer(1, data.length, SR);
+  b.copyToChannel(data, 0);
+  return b;
+}
+
+const packCache = {};
+function getEnginePack(E) {
+  if (packCache[E.id]) return packCache[E.id];
+  const p = buildPack(E);
+  const pack = {
+    on: p.on.map((l) => ({ buf: toBuf(l.data), rpm: l.rpm })),
+    off: p.off.map((l) => ({ buf: toBuf(l.data), rpm: l.rpm })),
+    up: toBuf(p.up), down: toBuf(p.down), pops: p.pops.map(toBuf),
+    popRate: E.pops ?? 0.6, custom: false,
+    spec: { gears: E.gears, fd: E.fd, tire: 2.0, idle: E.idle, red: E.red },
+  };
+  packCache[E.id] = pack;
+  return pack;
+}
+let genericPops = null;
+async function getCustomPack(c) {
+  const key = c.id + ':' + c.baseRpm + ':' + c.redline;
+  if (packCache[key]) return packCache[key];
+  let buf = packCache['buf:' + c.id];
+  if (!buf) {
+    const raw = await idb.get(c.id);
+    if (!raw) throw new Error('저장된 사운드 파일을 찾을 수 없어요');
+    buf = makeLoopable(await ctx.decodeAudioData(raw.slice(0)));
+    packCache['buf:' + c.id] = buf;
+  }
+  if (!genericPops) {
+    const R = makeRng(1234);
+    genericPops = [0.05, 0.08, 0.065].map((d) => toBuf(makePop({ res: [150] }, R, d)));
+  }
+  const pack = {
+    on: [{ buf, rpm: c.baseRpm }], off: [{ buf, rpm: c.baseRpm }],
+    pops: genericPops, popRate: 0.8, custom: true,
+    spec: { gears: [3.13, 2.59, 1.88, 1.48, 1.18, 0.98, 0.84], fd: 3.6, tire: 2.0, idle: Math.min(800, c.baseRpm), red: c.redline },
+  };
+  packCache[key] = pack;
+  return pack;
+}
+// 업로드한 녹음을 모노로 합치고, 앞뒤 무음 제거 + 끝-처음 크로스페이드로 끊김 없는 루프로 만듦
+function makeLoopable(ab) {
+  const ch = ab.numberOfChannels, len = ab.length, mono = new Float32Array(len);
+  for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / ch; }
+  let peak = 1e-9; for (const v of mono) peak = Math.max(peak, Math.abs(v));
+  const th = peak * 0.02;
+  let s = 0, e = len - 1;
+  while (s < len && Math.abs(mono[s]) < th) s++;
+  while (e > s && Math.abs(mono[e]) < th) e--;
+  let data = mono.slice(s, e + 1);
+  const F = Math.min(Math.floor(ab.sampleRate * 0.05), Math.floor(data.length / 4));
+  const n = data.length - F, out = new Float32Array(Math.max(n, 1));
+  for (let i = 0; i < n; i++) out[i] = data[i];
+  for (let i = 0; i < F; i++) { const a = i / F; out[i] = data[i] * a + data[n + i] * (1 - a); }
+  for (let i = 0; i < out.length; i++) out[i] *= 0.9 / peak;
+  const b = ctx.createBuffer(1, out.length, ab.sampleRate);
+  b.copyToChannel(out, 0);
+  return b;
+}
+
+class Player {
+  start(pack) {
+    this.stop();
+    this.pack = pack; this.load = 0; this.cut = 0; this.nodes = [];
+    const out = chain.bus;
+    this.offBus = ctx.createGain();
+    if (pack.custom) {
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+      this.offBus.connect(lp).connect(out); this.nodes.push(lp);
+    } else this.offBus.connect(out);
+    const mk = (l, dest) => {
+      const src = ctx.createBufferSource(); src.buffer = l.buf; src.loop = true;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(g).connect(dest); src.start();
+      return { src, g, rpm: l.rpm };
+    };
+    this.on = pack.on.map((l) => mk(l, out));
+    this.off = pack.off.map((l) => mk(l, this.offBus));
+  }
+  stop() {
+    if (!this.pack) return;
+    for (const l of [...this.on, ...this.off]) { try { l.src.stop(); } catch (e) { } l.g.disconnect(); }
+    this.offBus.disconnect(); this.nodes.forEach((n) => n.disconnect());
+    this.pack = null;
+  }
+  update(rpm, thr, over, dt) {
+    if (!this.pack) return;
+    const target = over ? 0 : 0.3 + 0.7 * thr;
+    this.load += (target - this.load) * (1 - Math.exp(-dt / 0.1));
+    this.cut = Math.max(0, this.cut - dt / 0.15);
+    const offGain = this.pack.custom ? 0.55 : 0.85;
+    this.apply(this.on, rpm, this.load * (1 - this.cut));
+    this.apply(this.off, rpm, (1 - this.load) * offGain);
+    const p = this.pack;
+    if (over && rpm > p.spec.red * 0.35 && Math.random() < dt * 2 * p.popRate * S.pops) {
+      this.oneshot(p.pops[Math.floor(Math.random() * p.pops.length)], 0.5 + 0.5 * Math.random(), 0.9 + 0.25 * Math.random());
+    }
+  }
+  apply(layers, rpm, gain) {
+    const t = ctx.currentTime;
+    let lo = 0;
+    layers.forEach((l, i) => { if (l.rpm <= rpm) lo = i; });
+    const hi = Math.min(lo + 1, layers.length - 1);
+    const span = layers[hi].rpm - layers[lo].rpm;
+    const x = span > 0 ? Math.min(Math.max((rpm - layers[lo].rpm) / span, 0), 1) : 0;
+    layers.forEach((l, i) => {
+      const w = lo === hi && i === lo ? 1 : i === lo ? Math.cos(x * Math.PI / 2) : i === hi ? Math.sin(x * Math.PI / 2) : 0;
+      l.g.gain.setTargetAtTime(w * gain, t, 0.015);
+      l.src.playbackRate.setTargetAtTime(Math.min(Math.max(rpm / l.rpm, 0.1), 8), t, 0.015);
+    });
+  }
+  oneshot(buf, gain = 1, rate = 1) {
+    const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+    const g = ctx.createGain(); g.gain.value = gain;
+    s.connect(g).connect(chain.bus); s.start();
+    s.onended = () => g.disconnect();
+  }
+  shift(up) {
+    if (!this.pack) return;
+    if (up) this.cut = 0.8;
+    if (!this.pack.custom) { this.oneshot(up ? this.pack.up : this.pack.down); return; }
+    // 내 사운드: 녹음 루프를 피치 스윕해서 변속음 생성
+    const L = this.pack.on[0], red = this.pack.spec.red, t = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = L.buf; s.loop = true;
+    const g = ctx.createGain();
+    s.connect(g).connect(chain.bus);
+    if (up) {
+      s.playbackRate.setValueAtTime(red * 0.85 / L.rpm, t);
+      s.playbackRate.linearRampToValueAtTime(red * 0.6 / L.rpm, t + 0.1);
+      g.gain.setValueAtTime(0.8, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      s.start(t); s.stop(t + 0.4);
+    } else {
+      s.playbackRate.setValueAtTime(red * 0.35 / L.rpm, t);
+      s.playbackRate.linearRampToValueAtTime(red * 0.72 / L.rpm, t + 0.13);
+      s.playbackRate.linearRampToValueAtTime(red * 0.5 / L.rpm, t + 0.55);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.7, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      s.start(t); s.stop(t + 0.62);
+    }
+    s.onended = () => g.disconnect();
+  }
+}
+const player = new Player();
+
+// ===== 속도 (GPS) =====
+const gps = { speed: 0, last: 0, prev: null, watch: null, error: '' };
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * r, dLon = (b.longitude - a.longitude) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * r) * Math.cos(b.latitude * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function startGPS() {
+  if (gps.watch !== null || !navigator.geolocation) return;
+  gps.watch = navigator.geolocation.watchPosition((p) => {
+    let v = p.coords.speed;
+    if ((v === null || isNaN(v)) && gps.prev) {
+      const dt = (p.timestamp - gps.prev.timestamp) / 1000;
+      if (dt > 0.3) v = haversine(gps.prev.coords, p.coords) / dt;
+    }
+    gps.prev = p;
+    if (v !== null && isFinite(v)) { gps.speed = Math.max(0, v); gps.last = performance.now(); gps.error = ''; }
+  }, (e) => { gps.error = e.code === 1 ? '위치 권한 거부됨' : 'GPS 오류'; },
+  { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+}
+function stopGPS() { if (gps.watch !== null) { navigator.geolocation.clearWatch(gps.watch); gps.watch = null; } }
+
+// ===== 실행 루프 =====
+let running = false, sim = null, curPack = null, vSpeed = 0, pedal = 0, lastTick = performance.now(), wakeLock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && running) { keepAwake(); if (ctx && ctx.state !== 'running') ctx.resume(); }
+});
+
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.min(Math.max((now - lastTick) / 1000, 0.001), 0.1);
+  lastTick = now;
+  if (!running || !sim) return;
+  sim.shiftMode = S.shift;
+  const sp = curPack.spec;
+  if (S.virtual) {
+    sim.tau = 0.05;
+    const a = pedal > 0 ? 5 * pedal - 0.2 : pedal < 0 ? -7 : -1.3 - vSpeed * vSpeed * 0.0004;
+    const vmax = sp.red / 60 / (sp.gears[sp.gears.length - 1] * sp.fd) * sp.tire * 0.98;
+    vSpeed = Math.min(Math.max(vSpeed + a * dt, 0), vmax);
+    sim.target = vSpeed;
+  } else {
+    sim.tau = 0.6;
+    sim.target = gps.speed;
+  }
+  sim.step(dt);
+  player.update(sim.rpm, sim.throttle, sim.overrun, dt);
+}, 16);
+
+function currentItem() {
+  return ENGINES.find((e) => e.id === S.engine) || customs.find((c) => c.id === S.engine) || ENGINES[0];
+}
+async function loadCurrentPack() {
+  const item = currentItem();
+  showBusy(true, '사운드 준비 중…');
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    return item.cyl ? getEnginePack(item) : await getCustomPack(item);
+  } finally { showBusy(false); }
+}
+async function startEngine() {
+  ensureAudio();
+  try { curPack = await loadCurrentPack(); } catch (e) { alert(e.message); return; }
+  sim = new VehicleSim(curPack.spec);
+  sim.onShift = (up) => player.shift(up);
+  vSpeed = 0;
+  player.start(curPack);
+  startGPS();
+  keepAwake();
+  running = true;
+  render();
+}
+function stopEngine() {
+  running = false; player.stop(); sim = null; stopGPS();
+  if (wakeLock) { wakeLock.release().catch(() => { }); wakeLock = null; }
+  render();
+}
+
+// ===== UI =====
+const $ = (s) => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  kids.forEach((k) => e.append(k));
+  return e;
+};
+function showBusy(on, msg) { $('#busy').style.display = on ? 'flex' : 'none'; if (msg) $('#busyMsg').textContent = msg; }
+
+function render() {
+  const item = currentItem();
+  $('#engName').textContent = item.name;
+  $('#engDesc').textContent = item.cyl ? item.desc : `내 사운드 · 기준 ${item.baseRpm}rpm`;
+  const btn = $('#startBtn');
+  btn.textContent = running ? '■  정지' : '▶  시동 걸기';
+  btn.classList.toggle('on', running);
+  $('#pedals').style.display = S.virtual ? 'flex' : 'none';
+
+  const list = $('#list'); list.innerHTML = '';
+  let cat = '';
+  for (const e of ENGINES) {
+    if (e.cat !== cat) { cat = e.cat; list.append(el('div', { class: 'cat' }, cat)); }
+    list.append(row(e.id, e.name, `${e.desc} · 레드존 ${e.red.toLocaleString()}rpm · ${e.gears.length}단`));
+  }
+  list.append(el('div', { class: 'cat' }, '내 사운드'));
+  for (const c of customs) list.append(row(c.id, c.name, `업로드한 녹음 · 기준 ${c.baseRpm}rpm · 레드존 ${c.redline}rpm`));
+  list.append(el('label', { class: 'add' }, '+ 사운드 파일 추가 (녹음·MP3 등)',
+    el('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.wav,.aac,.ogg', onchange: onUpload })));
+
+  const ce = $('#customEdit'); ce.innerHTML = '';
+  if (!item.cyl) {
+    ce.append(
+      el('div', { class: 'lbl' }, '내 사운드 설정'),
+      el('input', { class: 'txt', value: item.name, onchange: (e) => { item.name = e.target.value || item.name; saveCustoms(); render(); } }),
+      slider(`녹음된 rpm: ${item.baseRpm}`, 800, 7000, 100, item.baseRpm, (v) => { item.baseRpm = v; saveCustoms(); restartIfRunning(); }),
+      slider(`레드존: ${item.redline}rpm`, 4000, 9500, 100, item.redline, (v) => { item.redline = v; saveCustoms(); restartIfRunning(); }),
+      el('button', { class: 'del', onclick: () => deleteCustom(item) }, '이 사운드 삭제'),
+    );
+  }
+  document.querySelectorAll('.seg button').forEach((b, i) => b.classList.toggle('sel', i === S.shift));
+  $('#virtual').checked = S.virtual;
+}
+function row(id, name, sub) {
+  return el('div', {
+    class: 'row' + (id === S.engine ? ' sel' : ''),
+    onclick: () => { ensureAudio(); S.engine = id; saveS(); render(); restartIfRunning(); },
+  }, el('div', { class: 'nm' }, name), el('div', { class: 'sub' }, sub));
+}
+function slider(label, min, max, step, val, onSet) {
+  const lab = el('div', { class: 'lbl' }, label);
+  const inp = el('input', { type: 'range', min, max, step, value: val });
+  inp.addEventListener('input', () => { lab.textContent = label.replace(/[\d,]+(?=rpm|$)/, inp.value); });
+  inp.addEventListener('change', () => { onSet(Number(inp.value)); render(); });
+  return el('div', {}, lab, inp);
+}
+async function restartIfRunning() { if (running) { player.stop(); running = false; await startEngine(); } }
+
+async function onUpload(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  ensureAudio();
+  showBusy(true, '파일 불러오는 중…');
+  try {
+    const raw = await f.arrayBuffer();
+    await ctx.decodeAudioData(raw.slice(0)); // 재생 가능한지 확인
+    const c = { id: 'c_' + Date.now(), name: f.name.replace(/\.[^.]+$/, '').slice(0, 24), baseRpm: 3000, redline: 7000 };
+    await idb.put(c.id, raw);
+    customs.push(c); saveCustoms();
+    S.engine = c.id; saveS();
+  } catch (e) {
+    alert('이 파일은 재생할 수 없어요. MP3·M4A·WAV 파일을 사용해 주세요.');
+  }
+  showBusy(false);
+  render(); restartIfRunning();
+}
+async function deleteCustom(c) {
+  if (!confirm(`'${c.name}'을(를) 삭제할까요?`)) return;
+  customs = customs.filter((x) => x.id !== c.id); saveCustoms();
+  try { await idb.del(c.id); } catch (e) { }
+  S.engine = ENGINES[0].id; saveS();
+  if (running) stopEngine();
+  render();
+}
+
+// 게이지
+function drawGauge() {
+  const cv = $('#gauge'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const item = currentItem();
+  const red = item.cyl ? item.red : item.redline;
+  const rpm = running && sim ? sim.rpm : 0;
+  const s = Math.min(w, h / 0.97), stroke = s * 0.045, r = s * 0.4, cx = w / 2, cy = r + stroke * 1.5;
+  const max = Math.ceil(red / 1000) * 1000 + 1000;
+  const ang = (v) => (135 + 270 * Math.min(Math.max(v / max, 0), 1)) * Math.PI / 180;
+  const arc = (a, b, col, cap = 'round') => { g.beginPath(); g.arc(cx, cy, r, ang(a), ang(b)); g.strokeStyle = col; g.lineWidth = stroke; g.lineCap = cap; g.stroke(); };
+  arc(0, max, '#22262e');
+  arc(red, max, 'rgba(255,69,58,.35)', 'butt');
+  const fr = rpm / red;
+  if (rpm > 0) arc(0, rpm, !running ? '#3a3f48' : fr > 0.9 ? '#ff453a' : fr > 0.7 ? '#ff9f0a' : '#30d158');
+  g.font = `${s * 0.045}px -apple-system, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let k = 0; k <= max; k += 1000) {
+    const a = ang(k), c = Math.cos(a), sn = Math.sin(a), col = k >= red ? '#ff453a' : '#8a8f98';
+    g.beginPath(); g.moveTo(cx + c * (r - stroke * 0.9), cy + sn * (r - stroke * 0.9));
+    g.lineTo(cx + c * (r - stroke * 1.6), cy + sn * (r - stroke * 1.6));
+    g.strokeStyle = col; g.lineWidth = s * 0.006; g.lineCap = 'butt'; g.stroke();
+    g.fillStyle = col; g.fillText(String(k / 1000), cx + c * (r - stroke * 2.6), cy + sn * (r - stroke * 2.6));
+  }
+  const a = ang(rpm);
+  g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (r - stroke * 0.5), cy + Math.sin(a) * (r - stroke * 0.5));
+  g.strokeStyle = '#ff453a'; g.lineWidth = s * 0.012; g.lineCap = 'round'; g.stroke();
+  g.beginPath(); g.arc(cx, cy, s * 0.02, 0, Math.PI * 2); g.fillStyle = '#ff453a'; g.fill();
+  const kmh = running && sim ? Math.round(sim.v * 3.6) : 0;
+  g.fillStyle = '#8a8f98'; g.font = `${s * 0.04}px -apple-system, sans-serif`;
+  g.fillText(`${Math.round(rpm).toLocaleString()} rpm`, cx, cy - s * 0.12);
+  g.fillStyle = '#fff'; g.font = `300 ${s * 0.16}px -apple-system, sans-serif`;
+  g.fillText(String(kmh), cx, cy + s * 0.15);
+  g.fillStyle = '#8a8f98'; g.font = `${s * 0.04}px -apple-system, sans-serif`;
+  g.fillText('km/h', cx, cy + s * 0.255);
+  const gy = cy + s * 0.37;
+  g.beginPath(); g.arc(cx, gy, s * 0.065, 0, Math.PI * 2); g.fillStyle = '#1c1f26'; g.fill();
+  g.fillStyle = running ? '#fff' : '#5a5f68'; g.font = `700 ${s * 0.08}px -apple-system, sans-serif`;
+  g.fillText(running && sim ? String(sim.gear) : 'N', cx, gy + 1);
+  const bx = cx + s * 0.12, bw = s * 0.22, bh = s * 0.012;
+  g.fillStyle = '#1c1f26'; g.fillRect(bx, gy - bh / 2, bw, bh);
+  g.fillStyle = '#0a84ff'; g.fillRect(bx, gy - bh / 2, bw * (running && sim ? sim.throttle : 0), bh);
+  g.fillStyle = '#8a8f98'; g.font = `${s * 0.032}px -apple-system, sans-serif`;
+  g.fillText('THROTTLE', bx + bw / 2, gy + s * 0.045);
+
+  const st = $('#status');
+  st.textContent = !running ? '대기' : S.virtual ? '가상 페달' : gps.error ? gps.error
+    : performance.now() - gps.last < 3000 ? 'GPS 수신 중' : 'GPS 찾는 중…';
+  requestAnimationFrame(drawGauge);
+}
+
+function bindPedal(id, val) {
+  const b = $(id);
+  const down = (e) => { e.preventDefault(); ensureAudio(); pedal = val; b.classList.add('press'); };
+  const up = () => { pedal = 0; b.classList.remove('press'); };
+  b.addEventListener('pointerdown', down);
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.addEventListener(t, up));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function init() {
+  $('#startBtn').addEventListener('click', () => (running ? stopEngine() : startEngine()));
+  bindPedal('#gas', 1); bindPedal('#brake', -1);
+  const bindRange = (id, key, fn) => {
+    const i = $(id); i.value = S[key];
+    i.addEventListener('input', () => { S[key] = Number(i.value); fn && fn(); });
+    i.addEventListener('change', saveS);
+  };
+  bindRange('#vol', 'volume', applyChain);
+  bindRange('#tone', 'tone', applyChain);
+  bindRange('#bass', 'bass', applyChain);
+  bindRange('#pops', 'pops');
+  document.querySelectorAll('.seg button').forEach((b, i) => b.addEventListener('click', () => { S.shift = i; saveS(); render(); }));
+  $('#virtual').addEventListener('change', (e) => { S.virtual = e.target.checked; saveS(); render(); });
+  render();
+  requestAnimationFrame(drawGauge);
+}
+document.addEventListener('DOMContentLoaded', init);
+
+</script>
+</body>
+</html>
