@@ -1,0 +1,259 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		CB5C797E19143FF7551E8D7E /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8145D90CC529975152ACDFD /* CarPlaySceneDelegate.swift */; };
+		BD5239B516D33F0D088EBF8A /* DriveController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98DE20F2C44794348848B76 /* DriveController.swift */; };
+		D54100AECEB8F5B6A30E02C9 /* EngineAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 905D03A2DB839D6E06A856CC /* EngineAudioEngine.swift */; };
+		309BCABB8B4123B386E3D7D8 /* EngineSoundApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E7264457741A19792C44D53 /* EngineSoundApp.swift */; };
+		5252AF53E27281ECA23EC545 /* SoundPack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12EEF39334EF5A7704D5783E /* SoundPack.swift */; };
+		26FAB8185F3B221A859E5EFC /* VehicleSimulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66AC61A36C712373F281960C /* VehicleSimulator.swift */; };
+		D0CABD3BCDA3B0E31ECF798C /* SoundPacks in Resources */ = {isa = PBXBuildFile; fileRef = 5970515C3D389CB73EA8E3BF /* SoundPacks */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		D2A57DC1D883FD21FB995169 /* EngineSound.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EngineSound.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D8145D90CC529975152ACDFD /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
+		C98DE20F2C44794348848B76 /* DriveController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveController.swift; sourceTree = "<group>"; };
+		905D03A2DB839D6E06A856CC /* EngineAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineAudioEngine.swift; sourceTree = "<group>"; };
+		7E7264457741A19792C44D53 /* EngineSoundApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineSoundApp.swift; sourceTree = "<group>"; };
+		12EEF39334EF5A7704D5783E /* SoundPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundPack.swift; sourceTree = "<group>"; };
+		66AC61A36C712373F281960C /* VehicleSimulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleSimulator.swift; sourceTree = "<group>"; };
+		5970515C3D389CB73EA8E3BF /* SoundPacks */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SoundPacks; sourceTree = "<group>"; };
+		CAF9B6B99962BF5C22648242 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		645EC79F22BEC5EFE970061D /* EngineSound.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EngineSound.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4F6F5CC3FCCF73F75AE9CCF4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2B731CEFC6751AAE0EC69B98 = {
+			isa = PBXGroup;
+			children = (
+				D8DBA3F9900DD17689CA0C4D /* EngineSound */,
+				86024CAD1E83101D97359D73 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		86024CAD1E83101D97359D73 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D2A57DC1D883FD21FB995169 /* EngineSound.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D8DBA3F9900DD17689CA0C4D /* EngineSound */ = {
+			isa = PBXGroup;
+			children = (
+				D8145D90CC529975152ACDFD /* CarPlaySceneDelegate.swift */,
+				C98DE20F2C44794348848B76 /* DriveController.swift */,
+				905D03A2DB839D6E06A856CC /* EngineAudioEngine.swift */,
+				7E7264457741A19792C44D53 /* EngineSoundApp.swift */,
+				12EEF39334EF5A7704D5783E /* SoundPack.swift */,
+				66AC61A36C712373F281960C /* VehicleSimulator.swift */,
+				5970515C3D389CB73EA8E3BF /* SoundPacks */,
+				CAF9B6B99962BF5C22648242 /* Info.plist */,
+				645EC79F22BEC5EFE970061D /* EngineSound.entitlements */,
+			);
+			path = EngineSound;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* EngineSound */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD5B959833E219C36151D647 /* Build configuration list for PBXNativeTarget "EngineSound" */;
+			buildPhases = (
+				F2AB5FB218DA8B84623F4557 /* Sources */,
+				4F6F5CC3FCCF73F75AE9CCF4 /* Frameworks */,
+				55B558C7EF820E6E00E5993B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EngineSound;
+			productName = EngineSound;
+			productReference = D2A57DC1D883FD21FB995169 /* EngineSound.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 2CA666E9AB7FD185F98B8152 /* Build configuration list for PBXProject "EngineSound" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				ko,
+				Base,
+			);
+			mainGroup = 2B731CEFC6751AAE0EC69B98;
+			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* EngineSound */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		55B558C7EF820E6E00E5993B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0CABD3BCDA3B0E31ECF798C /* SoundPacks in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F2AB5FB218DA8B84623F4557 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB5C797E19143FF7551E8D7E /* CarPlaySceneDelegate.swift in Sources */,
+				BD5239B516D33F0D088EBF8A /* DriveController.swift in Sources */,
+				D54100AECEB8F5B6A30E02C9 /* EngineAudioEngine.swift in Sources */,
+				309BCABB8B4123B386E3D7D8 /* EngineSoundApp.swift in Sources */,
+				5252AF53E27281ECA23EC545 /* SoundPack.swift in Sources */,
+				26FAB8185F3B221A859E5EFC /* VehicleSimulator.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		2D53B50AE2273FABAAF8B8FA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		D4B2141B77146EF47E948847 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FA7C752E798F561D7D156D98 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = EngineSound/EngineSound.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = EngineSound/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.enginesound.app$(DEVELOPMENT_TEAM)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		22F75101C717335ACF4089A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = EngineSound/EngineSound.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = EngineSound/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.enginesound.app$(DEVELOPMENT_TEAM)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2CA666E9AB7FD185F98B8152 /* Build configuration list for PBXProject "EngineSound" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D53B50AE2273FABAAF8B8FA /* Debug */,
+				D4B2141B77146EF47E948847 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DD5B959833E219C36151D647 /* Build configuration list for PBXNativeTarget "EngineSound" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA7C752E798F561D7D156D98 /* Debug */,
+				22F75101C717335ACF4089A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

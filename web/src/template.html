@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="엔진사운드">
+<meta name="theme-color" content="#0e1014">
+<link rel="apple-touch-icon" href="__ICON__">
+<link rel="icon" href="__ICON__">
+<title>엔진 사운드</title>
+<style>
+  :root { color-scheme: dark; --bg:#0e1014; --card:#171a20; --sub:#8a8f98; --blue:#0a84ff; --red:#ff453a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:var(--bg); color:#fff; font-family:-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+         padding: calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 40px); -webkit-user-select:none; user-select:none; }
+  .head { display:flex; align-items:center; justify-content:space-between; }
+  .head h1 { font-size:22px; margin:0; letter-spacing:.5px; }
+  #status { font-size:12px; color:var(--sub); background:var(--card); padding:5px 10px; border-radius:12px; }
+  #gauge { width:100%; aspect-ratio: 1 / .97; display:block; margin-top:6px; }
+  #engName { text-align:center; font-size:20px; font-weight:700; }
+  #engDesc { text-align:center; font-size:13px; color:var(--sub); margin-top:3px; }
+  #startBtn { width:100%; height:60px; margin-top:16px; border:0; border-radius:16px; background:var(--red); color:#fff; font-size:19px; font-weight:700; }
+  #startBtn.on { background:#3a3f48; }
+  #pedals { gap:12px; margin-top:12px; }
+  #pedals button { height:84px; border:0; border-radius:16px; color:#fff; font-size:17px; font-weight:700; touch-action:none; }
+  #brake { flex:1; background:#3a3f48; } #gas { flex:2; background:var(--blue); }
+  #pedals button.press { opacity:.55; transform:scale(.98); }
+  h2 { font-size:17px; margin:30px 0 4px; }
+  .cat { font-size:13px; font-weight:700; color:var(--sub); margin:16px 0 6px; }
+  .row { background:var(--card); border-radius:14px; padding:12px 16px; margin-bottom:7px; border:2px solid transparent; }
+  .row.sel { background:#1f2a3a; border-color:var(--blue); }
+  .nm { font-size:16px; font-weight:700; } .sub { font-size:12px; color:var(--sub); margin-top:2px; }
+  .add { display:block; text-align:center; padding:14px; border:2px dashed #3a3f48; border-radius:14px; color:var(--blue); font-weight:600; }
+  .add input { display:none; }
+  .box { background:var(--card); border-radius:14px; padding:14px 16px; margin-top:10px; }
+  .lbl { font-size:13px; color:var(--sub); margin:12px 0 4px; } .box .lbl:first-child { margin-top:0; }
+  input[type=range] { width:100%; accent-color:var(--blue); }
+  .seg { display:flex; gap:8px; } .seg button { flex:1; height:42px; border:0; border-radius:10px; background:#252a33; color:#fff; font-size:15px; }
+  .seg button.sel { background:var(--blue); }
+  .sw { display:flex; align-items:center; justify-content:space-between; margin-top:14px; }
+  .sw input { width:22px; height:22px; accent-color:var(--blue); }
+  .txt { width:100%; padding:10px; border-radius:10px; border:0; background:#252a33; color:#fff; font-size:15px; -webkit-user-select:text; user-select:text; }
+  .del { margin-top:12px; width:100%; height:40px; border:0; border-radius:10px; background:#3a1f1f; color:#ff6b62; font-size:14px; }
+  .help { font-size:12.5px; color:var(--sub); line-height:1.6; }
+  #busy { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:9; font-size:16px; }
+</style>
+</head>
+<body>
+  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v5</span></h1><span id="status">대기</span></div>
+  <canvas id="gauge"></canvas>
+  <div id="engName"></div>
+  <div id="engDesc"></div>
+  <div id="diag" style="text-align:center;font-size:11px;color:#5a5f68;margin-top:4px"></div>
+  <button id="startBtn">▶  시동 걸기</button>
+  <div id="pedals" style="display:none"><button id="brake">브레이크</button><button id="gas">액셀 (누르고 있기)</button></div>
+
+  <h2>엔진 선택</h2>
+  <div id="list"></div>
+
+  <h2>사운드 조정</h2>
+  <div class="box">
+    <div id="customEdit"></div>
+    <div class="lbl">볼륨</div><input id="vol" type="range" min="0" max="1" step="0.01">
+    <div class="lbl">톤 (어둡게 ↔ 밝게)</div><input id="tone" type="range" min="0" max="1" step="0.01">
+    <div class="lbl">저음 강조</div><input id="bass" type="range" min="0" max="1" step="0.01">
+    <div class="lbl">팝·크래클 양</div><input id="pops" type="range" min="0" max="3" step="0.1">
+    <div class="lbl">변속 성향</div>
+    <div class="seg"><button>컴포트</button><button>노멀</button><button>스포츠</button></div>
+    <div class="lbl">출력 방식 (차에서 끊기면 바꿔 보세요)</div>
+    <select id="outMode" class="txt">
+      <option value="fast">① 저지연 (기본)</option>
+      <option value="media">② 미디어 경로 (카플레이·블루투스 호환)</option>
+      <option value="stable">③ 안정 (버퍼 크게)</option>
+    </select>
+    <div class="lbl">샘플레이트</div>
+    <select id="rate" class="txt">
+      <option value="0">자동</option>
+      <option value="48000">48 kHz</option>
+      <option value="44100">44.1 kHz</option>
+    </select>
+    <label class="sw"><span>가상 페달 모드 <span class="sub">(주차 상태 테스트용)</span></span><input id="virtual" type="checkbox"></label>
+  </div>
+
+  <h2>사용법</h2>
+  <div class="box help">
+    · 폰을 CarPlay / Android Auto / 블루투스로 차에 연결하면 소리가 차 스피커로 나옵니다.<br>
+    · 주행 중에는 <b>이 화면을 켜 둔 채</b> 거치대에 두세요. 다른 앱으로 넘어가거나 화면이 꺼지면 속도 반영이 멈춥니다.<br>
+    · 시동을 걸 때 '동작 및 방향' 접근을 허용하면 가속도센서로 반응이 즉각적이 됩니다. 출발·정지를 몇 번 하면 자동으로 학습돼요(진단 표시 '센서 사용 중').<br>
+    · 폰은 거치대에 고정해 두세요. 움직이면 다시 학습합니다.<br>
+    · 처음엔 주차 상태에서 '가상 페달 모드'로 소리와 볼륨을 맞춘 뒤 주행하세요.<br>
+    · 내 사운드: 일정한 rpm으로 녹음한 엔진 소리(1~5초)를 올리고 '녹음된 rpm'을 맞추면 그 소리로 재생됩니다.<br>
+    · 아이폰은 무음 스위치가 켜져 있어도 재생되지만, 안 들리면 무음 스위치를 꺼 보세요.
+  </div>
+  <div id="busy"><span id="busyMsg">사운드 준비 중…</span></div>
+<script>
+__SCRIPT__
+</script>
+</body>
+</html>

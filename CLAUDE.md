@@ -1,0 +1,59 @@
+# 엔진 사운드 앱 — Claude Code 인수인계
+
+claude.ai 채팅에서 진행하던 작업을 이어받는다. 끝까지 읽고 시작할 것.
+
+## 사용자
+- 전태민. 장비 제조사 엔터프라이즈 AP 검증팀 엔지니어. 개발 경험 있음(Python 위주).
+- 기기: **iPhone (무선 CarPlay 차량)** + **Windows PC**. **Mac 없음.**
+- 용도: **본인 혼자 사용**(배포 안 함). **무료 Apple ID** 사용(유료 개발자 계정 없음).
+- 응답은 한국어. 사용자가 직접 해야 하는 단계는 짧고 구체적으로 안내.
+
+## 앱 개요
+주행 속도에 맞춰 가상 변속기를 돌리고(업/다운시프트·블립·감속 팝), 엔진/배기음을 차 스피커로 재생.
+- 엔진 18종 **직접 합성**(외부 녹음 없음, 브랜드·모델명 사용 안 함)
+- 사용자 녹음 업로드('내 사운드') → **사운드 변경 가능**(필수 요구사항)
+- UI: 타코미터 게이지(rpm·속도·기어·스로틀), 카테고리별 엔진 목록, 볼륨/톤/저음/팝 양, 변속 성향(컴포트/노멀/스포츠), 가상 페달 모드(주차 테스트용)
+
+## 지금까지의 경과 (중요)
+1. 네이티브 초안 → Mac이 없어 iOS 빌드 불가로 보류 (`reference/ios_prototype/`, 검증 안 됨, 참고만)
+2. **웹앱**으로 전환 (`index.html`, GitHub Pages `https://kaonezreal.github.io/engine/`), v1→v5
+   - v3: 엔진 연산을 AudioWorklet(오디오 스레드)로 이동
+   - v4: GPS 잡음으로 1초마다 감속 오판하던 문제 제거(히스테리시스), 시동 시 AudioContext 재생성, 진단 표시
+   - v5: 출력 방식 선택(저지연 / 미디어 경로 MediaStream→audio / 안정), 샘플레이트 선택, 가속도센서+GPS 융합(RLS로 거치 방향 자동 학습), GPS 데드레커닝
+3. **결과: 폰 스피커는 끊김 없음(가상 페달 포함). 무선 CarPlay로 재생하면 심하게 끊김.**
+   화면 켜짐·앱 전면 상태, 출력 방식 ②(미디어 경로)도 끊김.
+   → **Safari 실시간 웹오디오 → 무선 CarPlay 경로의 한계**로 판단. 웹으로 더 고치지 말 것.
+4. 결정: **네이티브 iOS 앱**. 설치는 **SideStore + 무료 Apple ID** (SideStore 최초 설치에 PC 1회 필요 → 사용자 PC 있음)
+
+## 이번 작업 목표
+1. `ios/` 에 **SwiftUI + AVAudioEngine** 네이티브 앱
+   - `web/src/synth.js`(엔진 합성: 점화 펄스 → 배기관 빗살 공명 → 차체 공명 → 머플러 → 포화, 스테레오, 원형 처리로 이음매 없는 루프),
+     `web/src/worklet.js`(가상 변속기, rpm 크로스페이드·피치, 변속음/팝, GPS 예측, 센서 융합),
+     `web/src/imu.js`(가속도센서 방향 RLS 학습)를 **Swift로 이식**. 소리·동작이 웹앱과 같아야 함.
+   - 오디오: AVAudioSession `.playback`(설정에서 `.mixWithOthers` 선택 가능), `AVAudioSourceNode` 렌더 콜백에서 직접 믹스 → 끊김 없는 연속 재생. 렌더 콜백에서 메모리 할당·락 금지.
+   - 센서: CoreLocation(속도, 백그라운드 업데이트) + CoreMotion(userAcceleration)
+   - Info.plist: `UIBackgroundModes` = audio, location / 위치 권한 문구 / `NSMotionUsageDescription`
+   - **CarPlay entitlement 사용 금지**(무료 계정 불가). 일반 오디오로 CarPlay 스피커에 나가면 됨.
+     MPNowPlayingInfoCenter + MPRemoteCommandCenter(재생/정지, 이전/다음 = 엔진 변경) 포함.
+   - 무료 계정 서명에서 막히는 capability(푸시, iCloud, App Groups 등) 금지
+   - 내 사운드: UIDocumentPicker로 오디오 가져오기 → 앱 Documents에 저장
+   - 설정(엔진, 볼륨 등)은 UserDefaults로 저장
+2. **GitHub Actions(macos 러너)로 서명 없는 IPA 빌드**
+   - 프로젝트 파일은 손으로 쓴 pbxproj 대신 **XcodeGen(`ios/project.yml`)** 으로 러너에서 생성(`brew install xcodegen`)
+   - `xcodebuild ... -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build`
+     → `Payload/EngineSound.app` zip → `EngineSound.ipa` 를 Artifact + GitHub Release(최신 태그) 로 업로드
+   - 실패 시 `gh run view --log-failed` 로 로그 확인 → 수정 → 재실행. **성공할 때까지 반복.**
+3. 완료 후 사용자 안내: IPA 받는 법 → SideStore 설치(PC: iTunes + iloader, 폰: LocalDevVPN) → SideStore로 IPA 설치 → 권한 허용(위치 '항상', 동작 및 피트니스) → 주차 상태 가상 페달 테스트 → 무선 CarPlay 테스트
+
+## 저장소 구조
+- `index.html` : 배포 중인 웹앱 v5 (GitHub Pages). **삭제·덮어쓰기 금지** (웹 수정 시 `python web/build_web.py`로 재생성)
+- `web/src/` : 웹앱 소스(분리본), `test.html` = CarPlay 재생 방식 비교 테스트
+- `reference/ios_prototype/` : 초기 iOS 초안(검증 안 됨)
+
+## 검증된 수치 (웹앱 기준)
+- 변속점(노멀): 업 = 레드존 × (0.40 + 0.52×스로틀), 다운 = 레드존 × 0.25. 컴포트 0.33/0.72/0.20, 스포츠 0.55/0.97/0.33
+- 변속 쿨다운 0.5s(센서·가상) / 1.2s(GPS만). 킥다운: 스로틀 > 0.8 이고 rpm < 레드존 50%
+- 스로틀 = 가속도 / 2.5~3 m/s² (0~1). 오버런 히스테리시스: 진입 < -0.6~-0.7, 해제 > -0.2~-0.25 m/s²
+- 출발 클러치 슬립: 1단·6 m/s 미만에서 idle + 스로틀×레드존×0.35 로 서서히 수렴
+- GPS: 0.8 m/s 미만 = 0, 측정 간 변화 5 m/s² 초과 제한, 예측 = 마지막 값 + 추정가속도 × 경과시간(최대 1.5s)
+- 센서 융합: 속도 += 센서가속도·dt, GPS 예측값으로 1.2s 시정수 보정. 학습 완료 = 유의미한 가감속 4회 + 오차 < 분산의 50%
