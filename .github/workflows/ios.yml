@@ -1,0 +1,80 @@
+name: iOS unsigned IPA
+
+# Mac 없이 IPA 를 만든다. 서명은 하지 않고, 폰에서 SideStore 가 서명해 설치한다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode / 환경 확인
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: XcodeGen 설치
+        run: brew install xcodegen
+
+      - name: 프로젝트 생성
+        working-directory: ios
+        run: |
+          xcodegen generate --spec project.yml
+          ls -la EngineSound.xcodeproj
+
+      - name: 빌드 (서명 없음)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/EngineSound.xcodeproj \
+            -scheme EngineSound \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: IPA 묶기
+        run: |
+          APP="build/Build/Products/Release-iphoneos/EngineSound.app"
+          test -d "$APP" || { echo "앱 번들을 찾을 수 없음"; find build -name '*.app' -maxdepth 6; exit 1; }
+          rm -rf Payload EngineSound.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry EngineSound.ipa Payload
+          ls -lh EngineSound.ipa
+
+      - name: Artifact 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: EngineSound-ipa
+          path: EngineSound.ipa
+          if-no-files-found: error
+
+      - name: Release 만들기 (최신 태그)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" EngineSound.ipa \
+            --title "EngineSound $TAG" \
+            --notes "서명되지 않은 IPA. SideStore(무료 Apple ID)로 설치하세요." \
+            --latest \
+            --target "${{ github.sha }}"

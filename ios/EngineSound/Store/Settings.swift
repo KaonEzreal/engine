@@ -1,0 +1,51 @@
+//  Settings.swift
+//  설정은 UserDefaults 에 저장 (웹앱의 localStorage 와 같은 항목).
+
+import Foundation
+import Combine
+
+final class Settings: ObservableObject {
+
+    private let d = UserDefaults.standard
+
+    @Published var engine: String { didSet { d.set(engine, forKey: "engine") } }
+    @Published var volume: Double { didSet { d.set(volume, forKey: "volume") } }
+    @Published var tone: Double { didSet { d.set(tone, forKey: "tone") } }
+    @Published var bass: Double { didSet { d.set(bass, forKey: "bass") } }
+    @Published var pops: Double { didSet { d.set(pops, forKey: "pops") } }
+    /// 0=컴포트, 1=노멀, 2=스포츠
+    @Published var shift: Int { didSet { d.set(shift, forKey: "shift") } }
+    /// 가상 페달 모드 (주차 테스트용)
+    @Published var virtualPedal: Bool { didSet { d.set(virtualPedal, forKey: "virtualPedal") } }
+    /// 저지연(작은 버퍼) / 안정(큰 버퍼)
+    @Published var lowLatency: Bool { didSet { d.set(lowLatency, forKey: "lowLatency") } }
+    /// 0 = 자동, 44100, 48000
+    @Published var rate: Double { didSet { d.set(rate, forKey: "rate") } }
+    /// 다른 앱 소리와 함께 재생 (음악 위에 엔진음)
+    @Published var mixWithOthers: Bool { didSet { d.set(mixWithOthers, forKey: "mixWithOthers") } }
+
+    init() {
+        d.register(defaults: [
+            "engine": "v8_cross",
+            "volume": 0.85,
+            "tone": 0.6,
+            "bass": 0.5,
+            "pops": 1.0,
+            "shift": 1,
+            "virtualPedal": false,
+            "lowLatency": true,
+            "rate": 0.0,
+            "mixWithOthers": false,
+        ])
+        engine = d.string(forKey: "engine") ?? "v8_cross"
+        volume = d.double(forKey: "volume")
+        tone = d.double(forKey: "tone")
+        bass = d.double(forKey: "bass")
+        pops = d.double(forKey: "pops")
+        shift = d.integer(forKey: "shift")
+        virtualPedal = d.bool(forKey: "virtualPedal")
+        lowLatency = d.bool(forKey: "lowLatency")
+        rate = d.double(forKey: "rate")
+        mixWithOthers = d.bool(forKey: "mixWithOthers")
+    }
+}
