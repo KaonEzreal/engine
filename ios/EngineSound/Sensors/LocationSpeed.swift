@@ -9,8 +9,8 @@ import CoreLocation
 
 final class LocationSpeed: NSObject, CLLocationManagerDelegate {
 
-    /// (속도 m/s, 측정 간격 초) 를 받는다
-    var onSpeed: ((Double, Double) -> Void)?
+    /// (속도 m/s, 속도오차 σ m/s, 측정 시점부터 지난 시간 초) 를 받는다
+    var onSpeed: ((Double, Double, Double) -> Void)?
 
     private(set) var errorText = ""
     private(set) var accuracy: Double = 0
@@ -18,10 +18,12 @@ final class LocationSpeed: NSObject, CLLocationManagerDelegate {
     private(set) var source = ""
     private(set) var lastUpdate: Double = 0
     private(set) var authDenied = false
+    /// 마지막 GPS 원값과 그 오차 (진단 표시용)
+    private(set) var rawSpeed: Double = 0
+    private(set) var speedSigma: Double = 0
 
     private let lm = CLLocationManager()
     private var prev: CLLocation?
-    private var sent: Double = 0
     private var lastTime: Double = 0
     private var started = false
 
@@ -63,7 +65,6 @@ final class LocationSpeed: NSObject, CLLocationManagerDelegate {
         lm.stopUpdatingLocation()
         lm.allowsBackgroundLocationUpdates = false
         prev = nil
-        sent = 0
         lastTime = 0
     }
 
@@ -98,25 +99,31 @@ final class LocationSpeed: NSObject, CLLocationManagerDelegate {
         accuracy = max(loc.horizontalAccuracy, 0)
         source = "GPS"
 
+        // 아이폰의 speed 는 위성 도플러 값이라 위치 차분보다 훨씬 정확하다.
+        // speedAccuracy(1σ)를 같이 받아 융합기에서 가중치로 쓴다.
         var v: Double? = loc.speed >= 0 ? loc.speed : nil
+        var sigma = loc.speedAccuracy >= 0 ? max(loc.speedAccuracy, 0.15) : 1.2
         if v == nil, let p = prev, loc.horizontalAccuracy < 25 {
-            // 속도값이 없을 때만 위치 차이로 계산
+            // 속도값이 없을 때만 위치 차이로 계산 (오차가 크므로 σ 를 크게)
             let dt = loc.timestamp.timeIntervalSince(p.timestamp)
             if dt > 0.5 {
                 v = loc.distance(from: p) / dt
+                sigma = max(loc.horizontalAccuracy / dt, 1.5)
                 source = "위치계산"
             }
         }
         prev = loc
 
-        guard var speed = v, speed.isFinite else { return }
+        guard let speed = v, speed.isFinite else { return }
         let now = CACurrentMediaTimeShim()
-        if speed < 0.8 { speed = 0 }                                  // 정차 중 GPS 떨림 제거
-        let iv = lastTime > 0 ? min(max(now - lastTime, 0.3), 2.5) : 1.0
-        let maxDv = 5 * iv                                            // 5 m/s² 제한
-        speed = min(max(speed, sent - maxDv), sent + maxDv)
-        sent = max(0, speed)
-        onSpeed?(sent, iv)
+        // 측정 시점부터 지난 시간 → 오래된 측정은 융합기가 덜 믿는다
+        let age = max(0, min(-loc.timestamp.timeIntervalSinceNow, 3))
+        let iv = lastTime > 0 ? min(max(now - lastTime, 0.2), 3.0) : 1.0
+
+        rawSpeed = max(0, speed)
+        speedSigma = sigma
+        // 데드존·슬루 제한은 두지 않는다. 그런 인위적 가공이 오히려 실제 속도와 멀어지게 한다.
+        onSpeed?(rawSpeed, sigma, age)
         lastTime = now
         lastUpdate = now
         errorText = ""

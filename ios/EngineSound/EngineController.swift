@@ -53,6 +53,13 @@ final class EngineController: ObservableObject {
 
     private let loc = LocationSpeed()
     private let imu = MotionIMU()
+    private let fusion = SpeedFusion()
+    /// GPS·센서·융합을 한 줄로 직렬화하는 큐 (경쟁 상태 방지)
+    private let speedQueue = DispatchQueue(label: "engine.speed", qos: .userInitiated)
+    private var speedTimer: DispatchSourceTimer?
+    private var lastPredict: Double = 0
+    /// 센서 큐에서 읽는 값은 메인에서 캐시해 둔다
+    private var speedScaleCached: Double = 1.0
     private let nowPlaying = NowPlayingCenter()
 
     @Published var running = false
@@ -100,6 +107,8 @@ final class EngineController: ObservableObject {
         settings.$gearFeel.dropFirst().sink { [weak self] v in
             self?.audio.proc.gearFeel = v
         }.store(in: &bag)
+        speedScaleCached = settings.speedScale
+        settings.$speedScale.sink { [weak self] v in self?.speedScaleCached = v }.store(in: &bag)
         settings.$virtualPedal.dropFirst().sink { [weak self] v in
             guard let self = self else { return }
             self.audio.proc.virtualMode = v
@@ -108,10 +117,13 @@ final class EngineController: ObservableObject {
             if v { self.loc.stop() } else if self.running { self.loc.start() }
         }.store(in: &bag)
 
-        loc.onSpeed = { [weak self] v, iv in
+        loc.onSpeed = { [weak self] v, sigma, age in
             guard let self = self else { return }
-            self.audio.proc.pushGps(v: v, interval: iv)
-            self.imu.onGps(v: v, t: CACurrentMediaTimeShim())
+            self.speedQueue.async {
+                self.imu.onGps(v: v, t: CACurrentMediaTimeShim())
+                self.fusion.update(z: v, sigma: sigma, age: age)
+                self.pushFused()
+            }
         }
 
         nowPlaying.onPlay = { [weak self] in self?.start() }
@@ -208,12 +220,14 @@ final class EngineController: ObservableObject {
             self.lastFrames = 0
             UIApplication.shared.isIdleTimerDisabled = true
             if !self.settings.virtualPedal { self.loc.start() }
-            self.imu.start { [weak self] a, ok in
-                guard let self = self else { return }
-                if self.running && !self.settings.virtualPedal {
-                    self.audio.proc.pushImu(a: a, ok: ok)
-                }
+            self.fusion.reset()
+            self.lastPredict = CACurrentMediaTimeShim()
+            self.imu.start(on: self.speedQueue) { [weak self] a, _, dt in
+                guard let self = self, self.running else { return }
+                self.fusion.predict(accel: a, dt: dt)
+                self.lastPredict = CACurrentMediaTimeShim()
             }
+            self.startSpeedTimer()
             self.updateNowPlaying()
         }
     }
@@ -225,6 +239,7 @@ final class EngineController: ObservableObject {
         audio.teardownGraph()
         loc.stop()
         imu.stop()
+        stopSpeedTimer()
         UIApplication.shared.isIdleTimerDisabled = false
         rpm = 0; gear = 1; speed = 0; throttle = 0
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -316,6 +331,38 @@ final class EngineController: ObservableObject {
     func restartAudioIfRunning() {
         guard running else { return }
         rebuildKeepingSound()
+    }
+
+    // MARK: - 속도 융합
+
+    /// 50Hz 로 융합값을 오디오 쪽에 넘긴다. 센서가 없으면 여기서 외삽도 한다.
+    private func startSpeedTimer() {
+        stopSpeedTimer()
+        let t = DispatchSource.makeTimerSource(queue: speedQueue)
+        t.schedule(deadline: .now() + 0.02, repeating: 0.02, leeway: .milliseconds(5))
+        t.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            let now = CACurrentMediaTimeShim()
+            if !self.imu.enabled {
+                let dt = min(max(now - self.lastPredict, 0.001), 0.2)
+                self.fusion.predict(accel: nil, dt: dt)
+                self.lastPredict = now
+            }
+            self.pushFused()
+        }
+        t.resume()
+        speedTimer = t
+    }
+
+    private func stopSpeedTimer() {
+        speedTimer?.cancel()
+        speedTimer = nil
+    }
+
+    /// 계기판 보정(speedScale)을 적용해 전달
+    private func pushFused() {
+        let k = speedScaleCached
+        audio.proc.pushSpeed(v: fusion.v * k, a: fusion.a * k, good: fusion.good)
     }
 
     func setPedal(_ v: Double) {
@@ -438,7 +485,11 @@ final class EngineController: ObservableObject {
             let src = loc.source.isEmpty ? "GPS" : loc.source
             let iv = loc.interval > 0 ? String(format: "%.1f초", loc.interval) : "-"
             let sensor = !imu.enabled ? "꺼짐" : (imu.ok ? "사용 중" : "학습 \(min(imu.nExc, 4))/4")
-            s += String(format: " · %@ %@ ±%dm · 센서 %@", src, iv, Int(loc.accuracy), sensor)
+            s += String(format: " · %@ %@ σ%.1f · 융합 ±%.1f · 센서 %@",
+                        src, iv, loc.speedSigma, fusion.sigmaV, sensor)
+            s += String(format: " · GPS %.0f / 적용 %.0f km/h",
+                        loc.rawSpeed * 3.6, speed * 3.6)
+            if fusion.rejected > 0 { s += " · 튐 \(fusion.rejected)" }
         }
         if recoveries > 0 { s += " · 복구 \(recoveries)회" }
         diagText = s

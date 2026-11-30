@@ -281,6 +281,9 @@ struct ContentView: View {
 
             Text("CarPlay 연결 시에는 버퍼를 자동으로 더 크게 잡고, 차가 정한 샘플레이트를 그대로 씁니다.")
                 .font(.caption2).foregroundColor(gray)
+            slider("계기판 보정 (\(Int((s.speedScale - 1) * 100 + 0.5))%)", $s.speedScale, 0.9, 1.15)
+            Text("GPS 는 실제 속도, 자동차 계기판은 보통 2~5% 높게 나옵니다. 계기판과 맞추려면 올리세요.")
+                .font(.caption2).foregroundColor(gray)
             Toggle("음악과 함께 재생 (배기음 겹치기)", isOn: $s.mixWithOthers)
                 .font(.subheadline).foregroundColor(.white)
                 .onChange(of: s.mixWithOthers) { _ in c.restartAudioIfRunning() }

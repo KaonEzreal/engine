@@ -26,32 +26,29 @@ final class MotionIMU {
 
     private let mm = CMMotionManager()
     private let queue = OperationQueue()
-    private var lastSend = 0.0
 
     /// 센서 → 추정 전후 가속도 (m/s²)
     func est() -> Double {
         w[0] * f[0] + w[1] * f[1] + w[2] * f[2]
     }
 
-    /// 33ms 마다 오디오 스레드로 보냄 (웹앱과 동일)
-    func start(send: @escaping (Double, Bool) -> Void) {
+    /// 센서 샘플마다 (추정 전후가속도, 학습완료, dt) 를 넘긴다. 지정한 큐에서 호출된다.
+    func start(on target: DispatchQueue, send: @escaping (Double, Bool, Double) -> Void) {
         guard !enabled, mm.isDeviceMotionAvailable else { return }
         enabled = true
         queue.maxConcurrentOperationCount = 1
+        queue.underlyingQueue = target
         mm.deviceMotionUpdateInterval = 0.02
         mm.startDeviceMotionUpdates(to: queue) { [weak self] dm, _ in
             guard let self = self, let dm = dm else { return }
             // CoreMotion 의 userAcceleration 단위는 G → m/s² 로 변환
             let g = 9.806_65
+            let dt = self.mm.deviceMotionUpdateInterval
             self.onMotion(x: dm.userAcceleration.x * g,
                           y: dm.userAcceleration.y * g,
                           z: dm.userAcceleration.z * g,
-                          dt: self.mm.deviceMotionUpdateInterval)
-            let now = CACurrentMediaTimeShim()
-            if now - self.lastSend > 0.033 {
-                self.lastSend = now
-                send(self.est(), self.ok)
-            }
+                          dt: dt)
+            send(self.est(), self.ok, dt)
         }
     }
 

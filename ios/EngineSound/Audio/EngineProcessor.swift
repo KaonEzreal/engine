@@ -119,10 +119,8 @@ final class EngineProcessor {
     private var sim = Sim()
     private var sampleRate: Double = 44100
 
-    private var g0 = 0.0, g1 = 0.0, gt = 0.0, gint = 1.0
-    private var aEst = 0.0
-    private var lastMeas: Double? = nil
-    private var imuA = 0.0, imuOn = false, imuAge = 9.0
+    /// 융합기(SpeedFusion)가 넘겨주는 값. 렌더에서는 이 값만 쓴다.
+    private var srcV = 0.0, srcA = 0.0, srcGood = false, srcAge = 9.0
     private var vv = 0.0
     private var load = 0.0, cut = 0.0, cutTime = 0.15
     private var lpL = 0.0, lpR = 0.0
@@ -136,12 +134,10 @@ final class EngineProcessor {
     private let tmpR: UnsafeMutablePointer<Float>
 
     // 대기 슬롯 (다른 스레드 → 렌더)
-    private var pendGpsV = 0.0
-    private var pendGpsInterval = 1.0
-    private var pendGpsFlag = false
-    private var pendImuA = 0.0
-    private var pendImuOk = false
-    private var pendImuFlag = false
+    private var pendV = 0.0
+    private var pendA = 0.0
+    private var pendGood = false
+    private var pendFlag = false
 
     init() {
         tmpL = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
@@ -175,24 +171,17 @@ final class EngineProcessor {
     }
 
     func reset() {
-        lastMeas = nil
-        aEst = 0; g0 = 0; g1 = 0; gt = 0; gint = 1
-        imuA = 0; imuOn = false; imuAge = 9
+        srcV = 0; srcA = 0; srcGood = false; srcAge = 9
+        pendFlag = false
         uiRpm = 0; uiGear = 1; uiSpeed = 0; uiThr = 0; uiOver = false
     }
 
-    /// GPS 측정값 전달 (m/s, 측정 간격 초)
-    func pushGps(v: Double, interval: Double) {
-        pendGpsV = v
-        pendGpsInterval = interval
-        pendGpsFlag = true
-    }
-
-    /// 센서 추정 가속도 전달 (m/s², 학습 완료 여부)
-    func pushImu(a: Double, ok: Bool) {
-        pendImuA = a
-        pendImuOk = ok
-        pendImuFlag = true
+    /// 융합된 속도·가속도 전달 (m/s, m/s²). 50Hz 정도로 들어온다.
+    func pushSpeed(v: Double, a: Double, good: Bool) {
+        pendV = v
+        pendA = a
+        pendGood = good
+        pendFlag = true
     }
 
     // MARK: - 렌더 스레드
@@ -204,27 +193,13 @@ final class EngineProcessor {
         return Double(rngState) / 4_294_967_296.0
     }
 
-    @inline(__always) private func gpsAt() -> Double {
-        g0 + (g1 - g0) * min(gt / gint, 1)
-    }
-
     private func applyPending() {
-        if pendGpsFlag {
-            pendGpsFlag = false
-            let v = pendGpsV, interval = pendGpsInterval
-            // GPS로 측정한 가속도 → 지수평균 + 데드존 (정속 주행 중 잡음에 흔들리지 않게)
-            if let last = lastMeas {
-                let a = (v - last) / max(interval, 0.3)
-                aEst = aEst * 0.55 + a * 0.45
-            }
-            lastMeas = v
-            g0 = gpsAt(); g1 = v; gt = 0; gint = interval
-        }
-        if pendImuFlag {
-            pendImuFlag = false
-            imuA = pendImuA
-            imuOn = pendImuOk
-            imuAge = 0
+        if pendFlag {
+            pendFlag = false
+            srcV = pendV
+            srcA = pendA
+            srcGood = pendGood
+            srcAge = 0
         }
     }
 
@@ -260,37 +235,28 @@ final class EngineProcessor {
             vv = min(max(vv + a * dt, 0), vmax)
             target = vv; tau = 0.05; thrTau = 0.15
         } else {
-            gt += dt
-            imuAge += dt
-            // 마지막 GPS값 + 추정 가속도 × 경과시간 → GPS 지연을 앞당겨 보정
-            target = max(0, g1 + aEst * min(gt, 1.5))
-            tau = 0.25; thrTau = 0.6
+            srcAge += dt
+            // 융합기가 이미 GPS 지연·잡음을 처리한 값을 준다 → 그대로 따라가면 된다
+            target = max(0, srcV + srcA * min(srcAge, 0.4))
+            tau = srcGood ? 0.10 : 0.20
+            thrTau = srcGood ? 0.14 : 0.35
             vv = sim.v
         }
 
-        let useImu = !virtualMode && imuOn && imuAge < 0.5
+        let fused = !virtualMode && srcAge < 1.0
         sim.time += dt
         let prev = sim.v
-        if useImu {
-            // 가속도센서로 즉시 반응 + GPS로 천천히 보정
-            sim.v = max(0, sim.v + imuA * dt)
-            sim.v += (target - sim.v) * lp(1.2)
-        } else {
-            sim.v += (target - sim.v) * lp(tau)
-        }
+        sim.v += (target - sim.v) * lp(tau)
         sim.accel += ((sim.v - prev) / dt - sim.accel) * lp(0.3)
 
-        if useImu {
-            let a = abs(imuA) < 0.15 ? 0 : imuA
-            sim.thr += (min(max(a / 2.5, 0), 1) - sim.thr) * lp(0.12)
-            if a < -0.6 { sim.over = true } else if a > -0.2 { sim.over = false }
-        } else if virtualMode {
+        if virtualMode {
             sim.thr += (min(max(sim.accel / 3, 0), 1) - sim.thr) * lp(thrTau)
             sim.over = sim.accel < -0.4
         } else {
-            let a = abs(aEst) < 0.25 ? 0 : aEst
+            // 스로틀·오버런은 융합된 가속도로 판정 (히스테리시스)
+            let a = abs(srcA) < 0.15 ? 0 : srcA
             sim.thr += (min(max(a / 2.5, 0), 1) - sim.thr) * lp(thrTau)
-            if a < -0.7 { sim.over = true } else if a > -0.25 { sim.over = false }
+            if a < -0.6 { sim.over = true } else if a > -0.2 { sim.over = false }
         }
 
         if !useTransmission {
@@ -317,7 +283,7 @@ final class EngineProcessor {
             sim.gear = 1
         } else {
             // GPS 만 쓸 때는 측정이 느려 쿨다운을 더 길게 (오판 방지)
-            let cd = (virtualMode || useImu) ? pf.cooldown : max(pf.cooldown, 1.2)
+            let cd = (virtualMode || (fused && srcGood)) ? pf.cooldown : max(pf.cooldown, 0.9)
             if sim.time - sim.lastShift >= cd {
                 let upAt = red * (pf.upLo + (pf.upHi - pf.upLo) * sim.thr)
                 let r = raw(sim.gear)
@@ -435,7 +401,7 @@ final class EngineProcessor {
         step(dt)
 
         let target = sim.over ? 0 : 0.3 + 0.7 * sim.thr
-        let fast = virtualMode || (imuOn && imuAge < 0.5)
+        let fast = virtualMode || (fused && srcGood)
         load += (target - load) * (1 - exp(-dt / (fast ? 0.08 : 0.35)))
         cut = max(0, cut - dt / max(cutTime, 0.05))
 
