@@ -9,8 +9,14 @@ import Foundation
 
 /// 합성에 쓰는 샘플레이트. 팩을 만들기 전에 `Synth.setSampleRate(_:)` 로 설정한다.
 enum Synth {
+    /// 사운드를 만들 때 쓰는 고정 샘플레이트.
+    /// 출력 샘플레이트와 분리해 둔 이유: CarPlay 연결로 출력이 44.1k↔48k 로 바뀌어도
+    /// 사운드를 다시 만들지 않아야 한다(다시 만들면 그 동안 소리가 끊긴다).
+    /// 재생 쪽에서 44100/출력SR 비율만 곱해 보정한다.
+    static let packRate: Double = 44100
     static private(set) var SR: Double = 44100
-    static let loopSec: Double = 1.3
+    /// 루프 길이. 길수록 반복되는 느낌이 줄어 실제 엔진에 가깝다.
+    static let loopSec: Double = 1.7
 
     static func setSampleRate(_ sr: Double) {
         SR = min(max(sr, 32000), 48000)

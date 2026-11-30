@@ -1,6 +1,13 @@
 //  AudioOutput.swift
 //  AVAudioSession + AVAudioEngine 구성. 엔진 사운드는 AVAudioSourceNode 렌더 콜백에서 직접 믹스한다.
 //  (웹앱의 AudioWorklet → AudioContext 체인에 대응: 톤 저역필터 → 저음 셸프 → 룸 리버브 → 리미터)
+//
+//  끊김을 막기 위한 설계
+//  - 사운드는 항상 44.1kHz 로 만든다. 출력이 44.1k↔48k 로 바뀌어도 다시 만들지 않는다
+//    (재생 비율만 보정 → 전환 중 무음 구간이 없다).
+//  - CarPlay(유선·무선)로 나갈 때는 IO 버퍼를 크게 잡는다. 무선 CarPlay 는 지연이 커서
+//    작은 버퍼를 요구하면 언더런이 난다.
+//  - 출력 장치가 바뀌면 그래프만 새로 만든다.
 
 import Foundation
 import AVFoundation
@@ -15,17 +22,35 @@ final class AudioOutput {
     private let reverb = AVAudioUnitReverb()
     private var limiter: AVAudioUnitEffect?
 
-    /// 현재 그래프가 돌고 있는 샘플레이트
+    /// 현재 그래프가 돌고 있는 출력 샘플레이트
     private(set) var sampleRate: Double = 44100
-    /// 팩을 만들 때 쓴 샘플레이트
-    private(set) var packSampleRate: Double = 0
 
     private var packCache: [String: EnginePack] = [:]
+    private var cacheOrder: [String] = []
+    private let cacheLimit = 2
     private let buildQueue = DispatchQueue(label: "engine.pack.build", qos: .userInitiated)
+
+    // MARK: - 라우트
+
+    /// CarPlay·차량 오디오로 나가는 중인가 (유선/무선 모두 .carAudio 로 보고된다)
+    var isCarAudio: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+    }
+
+    var routeName: String {
+        let outs = AVAudioSession.sharedInstance().currentRoute.outputs
+        guard let o = outs.first else { return "-" }
+        return o.portName
+    }
+
+    var outputLatencyMs: Int {
+        let s = AVAudioSession.sharedInstance()
+        return Int(((s.outputLatency + s.ioBufferDuration) * 1000).rounded())
+    }
 
     // MARK: - 세션
 
-    /// 오디오 세션 설정. mixWithOthers 는 설정에서 고를 수 있다.
+    /// 오디오 세션 설정. mixWithOthers 를 켜면 음악 위에 엔진음이 겹쳐 재생된다.
     func configureSession(mixWithOthers: Bool, preferredRate: Double, lowLatency: Bool) {
         let s = AVAudioSession.sharedInstance()
         var opts: AVAudioSession.CategoryOptions = []
@@ -35,22 +60,25 @@ final class AudioOutput {
         } catch {
             try? s.setCategory(.playback)
         }
-        if preferredRate > 0 { try? s.setPreferredSampleRate(preferredRate) }
-        // 저지연 / 안정(큰 버퍼) 선택
-        try? s.setPreferredIOBufferDuration(lowLatency ? 0.005 : 0.023)
+
+        // 차량 오디오는 차가 정한 샘플레이트를 그대로 쓴다 (리샘플링은 CPU 와 글리치의 원인)
+        if preferredRate > 0 && !isCarAudio {
+            try? s.setPreferredSampleRate(preferredRate)
+        }
+        try? s.setPreferredIOBufferDuration(bufferDuration(lowLatency: lowLatency))
         try? s.setActive(true)
+
+        // 활성화 후에 라우트가 확정되므로 한 번 더 맞춘다
+        try? s.setPreferredIOBufferDuration(bufferDuration(lowLatency: lowLatency))
         sampleRate = s.sampleRate > 0 ? s.sampleRate : 44100
+        proc.setSampleRate(sampleRate)
+        proc.srRatio = Synth.packRate / sampleRate
     }
 
-    var outputLatencyMs: Int {
-        let s = AVAudioSession.sharedInstance()
-        return Int(((s.outputLatency + s.ioBufferDuration) * 1000).rounded())
-    }
-
-    var routeName: String {
-        let outs = AVAudioSession.sharedInstance().currentRoute.outputs
-        guard let o = outs.first else { return "-" }
-        return o.portName
+    /// 무선 CarPlay 는 지연이 크다 → 버퍼를 넉넉히. 폰 스피커는 작게 잡아도 문제없다.
+    private func bufferDuration(lowLatency: Bool) -> Double {
+        if isCarAudio { return lowLatency ? 0.023 : 0.046 }
+        return lowLatency ? 0.005 : 0.023
     }
 
     // MARK: - 그래프
@@ -62,6 +90,7 @@ final class AudioOutput {
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else { return }
         let p = proc
         p.setSampleRate(sampleRate)
+        p.srRatio = Synth.packRate / sampleRate
 
         let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, ablPointer -> OSStatus in
             let abl = UnsafeMutableAudioBufferListPointer(ablPointer)
@@ -76,7 +105,7 @@ final class AudioOutput {
         }
 
         reverb.loadFactoryPreset(.smallRoom)
-        reverb.wetDryMix = 18
+        reverb.wetDryMix = 14
 
         var desc = AudioComponentDescription()
         desc.componentType = kAudioUnitType_Effect
@@ -121,11 +150,19 @@ final class AudioOutput {
 
     var isGraphRunning: Bool { engine?.isRunning ?? false }
 
-    func restartGraphIfNeeded() {
-        guard let e = engine else { return }
+    /// 멈춰 있으면 다시 돌린다 (인터럽션·백그라운드 복귀용)
+    func restartGraphIfNeeded() -> Bool {
+        guard let e = engine else { return false }
         if !e.isRunning {
-            try? e.start()
+            try? AVAudioSession.sharedInstance().setActive(true)
+            do {
+                try e.start()
+                return true
+            } catch {
+                return false
+            }
         }
+        return false
     }
 
     // MARK: - 톤 / 저음 / 볼륨 (웹앱과 같은 식)
@@ -146,28 +183,30 @@ final class AudioOutput {
 
     // MARK: - 팩
 
-    /// 샘플레이트가 바뀌면 만들어 둔 사운드를 모두 버린다.
-    func invalidatePacksIfRateChanged() {
-        if packSampleRate != sampleRate {
-            packCache.removeAll()
-            packSampleRate = 0
+    private func cache(_ key: String, _ pack: EnginePack) {
+        packCache[key] = pack
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
+        // 팩 하나가 10MB 가 넘으므로 최근 것만 들고 있는다
+        while cacheOrder.count > cacheLimit {
+            let old = cacheOrder.removeFirst()
+            packCache.removeValue(forKey: old)
         }
     }
 
-    /// 내장 엔진 팩 (캐시). 완료는 메인 스레드에서 호출.
+    /// 내장 엔진 팩 (캐시). 완료 콜백은 메인 스레드.
     func loadEnginePack(_ spec: EngineSpec, done: @escaping (EnginePack?, String?) -> Void) {
-        if let p = packCache[spec.id], packSampleRate == sampleRate {
-            done(p, nil); return
+        if let p = packCache[spec.id] {
+            cache(spec.id, p)
+            done(p, nil)
+            return
         }
-        let sr = sampleRate
         buildQueue.async { [weak self] in
-            Synth.setSampleRate(sr)
+            Synth.setSampleRate(Synth.packRate)
             let pack = buildPack(spec)
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                if self.packSampleRate != sr { self.packCache.removeAll() }
-                self.packSampleRate = sr
-                self.packCache[spec.id] = pack
+                self.cache(spec.id, pack)
                 done(pack, nil)
             }
         }
@@ -177,12 +216,13 @@ final class AudioOutput {
     func loadCustomPack(_ item: CustomSoundItem, fileURL: URL,
                         done: @escaping (EnginePack?, String?) -> Void) {
         let key = "\(item.id):\(Int(item.baseRpm)):\(Int(item.redline))"
-        if let p = packCache[key], packSampleRate == sampleRate {
-            done(p, nil); return
+        if let p = packCache[key] {
+            cache(key, p)
+            done(p, nil)
+            return
         }
-        let sr = sampleRate
         buildQueue.async { [weak self] in
-            Synth.setSampleRate(sr)
+            Synth.setSampleRate(Synth.packRate)
             do {
                 let mono = try decodeMono(url: fileURL)
                 let loop = makeLoopable(mono)
@@ -190,15 +230,11 @@ final class AudioOutput {
                 let pack = buildCustomPack(item, samples: loop)
                 DispatchQueue.main.async {
                     guard let self = self else { return }
-                    if self.packSampleRate != sr { self.packCache.removeAll() }
-                    self.packSampleRate = sr
-                    self.packCache[key] = pack
+                    self.cache(key, pack)
                     done(pack, nil)
                 }
             } catch {
-                DispatchQueue.main.async {
-                    done(nil, error.localizedDescription)
-                }
+                DispatchQueue.main.async { done(nil, error.localizedDescription) }
             }
         }
     }

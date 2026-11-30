@@ -17,7 +17,7 @@ final class Settings: ObservableObject {
     @Published var shift: Int { didSet { d.set(shift, forKey: "shift") } }
     /// 가상 페달 모드 (주차 테스트용)
     @Published var virtualPedal: Bool { didSet { d.set(virtualPedal, forKey: "virtualPedal") } }
-    /// 저지연(작은 버퍼) / 안정(큰 버퍼)
+    /// 저지연(작은 버퍼) / 안정(큰 버퍼). 기본은 안정 — CarPlay 끊김을 막는 쪽.
     @Published var lowLatency: Bool { didSet { d.set(lowLatency, forKey: "lowLatency") } }
     /// 0 = 자동, 44100, 48000
     @Published var rate: Double { didSet { d.set(rate, forKey: "rate") } }
@@ -33,9 +33,9 @@ final class Settings: ObservableObject {
             "pops": 1.0,
             "shift": 1,
             "virtualPedal": false,
-            "lowLatency": true,
+            "lowLatency": false,
             "rate": 0.0,
-            "mixWithOthers": false,
+            "mixWithOthers": true,
         ])
         engine = d.string(forKey: "engine") ?? "v8_cross"
         volume = d.double(forKey: "volume")

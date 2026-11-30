@@ -1,5 +1,11 @@
 //  EngineController.swift
 //  앱 전체 조율: 오디오 · GPS · 가속도센서 · 설정 · UI 상태.
+//
+//  끊김 방지 장치
+//  1) 팩 교체는 오디오 스레드가 손을 뗀 것을 확인한 뒤에만 한다 (idleAcks 확인)
+//  2) 출력 장치가 바뀌면 그래프만 새로 만든다 (사운드는 44.1kHz 고정이라 재생성 없음)
+//  3) 1초마다 워치독: 엔진이 멈췄거나 프레임이 안 나가면 세션·그래프를 되살린다
+//  4) 인터럽션(전화 등) 종료 시 자동 복귀
 
 import Foundation
 import AVFoundation
@@ -62,12 +68,19 @@ final class EngineController: ObservableObject {
 
     @Published var statusText = "대기"
     @Published var diagText = ""
+    /// 오디오가 끊겨 자동 복구한 횟수 (진단 표시용)
+    @Published var recoveries = 0
 
     private var timer: Timer?
     private var bag = Set<AnyCancellable>()
     private var pedal: Double = 0
+    private var wdTicks = 0
+    private var lastFrames: UInt64 = 0
 
     init() {
+        // 사운드는 항상 44.1kHz 로 만든다
+        Synth.setSampleRate(Synth.packRate)
+
         // 설정 변경 → 즉시 반영
         settings.$volume.dropFirst().sink { [weak self] _ in self?.applyChain() }.store(in: &bag)
         settings.$tone.dropFirst().sink { [weak self] _ in self?.applyChain() }.store(in: &bag)
@@ -99,8 +112,12 @@ final class EngineController: ObservableObject {
                        name: AVAudioSession.routeChangeNotification, object: nil)
         nc.addObserver(self, selector: #selector(interrupted(_:)),
                        name: AVAudioSession.interruptionNotification, object: nil)
+        nc.addObserver(self, selector: #selector(engineConfigChanged(_:)),
+                       name: .AVAudioEngineConfigurationChange, object: nil)
         nc.addObserver(self, selector: #selector(becameActive),
                        name: UIApplication.didBecomeActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(mediaServicesReset),
+                       name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
 
         startUITimer()
     }
@@ -141,20 +158,17 @@ final class EngineController: ObservableObject {
 
     func start() {
         guard !busy else { return }
-        audio.configureSession(mixWithOthers: settings.mixWithOthers,
-                               preferredRate: settings.rate,
-                               lowLatency: settings.lowLatency)
-        audio.invalidatePacksIfRateChanged()
+        configureAudio()
         audio.rebuildGraph()
         applyChain()
         applyControls()
         audio.proc.reset()
         imu.reset()
         loadPack { [weak self] ok in
-            guard let self = self else { return }
-            guard ok else { return }
+            guard let self = self, ok else { return }
             self.audio.proc.active = true
             self.running = true
+            self.lastFrames = 0
             UIApplication.shared.isIdleTimerDisabled = true
             if !self.settings.virtualPedal { self.loc.start() }
             self.imu.start { [weak self] a, ok in
@@ -180,10 +194,15 @@ final class EngineController: ObservableObject {
         updateNowPlaying()
     }
 
+    private func configureAudio() {
+        audio.configureSession(mixWithOthers: settings.mixWithOthers,
+                               preferredRate: settings.rate,
+                               lowLatency: settings.lowLatency)
+    }
+
     /// 엔진·설정이 바뀌어 사운드를 다시 만들어야 할 때
     func reloadPack() {
         guard running else { return }
-        audio.proc.active = false
         loadPack { [weak self] ok in
             guard let self = self, ok else { return }
             self.audio.proc.active = true
@@ -195,13 +214,15 @@ final class EngineController: ObservableObject {
         busyMessage = "사운드 준비 중…"
         let finish: (EnginePack?, String?) -> Void = { [weak self] pack, err in
             guard let self = self else { return }
-            self.busy = false
-            if let pack = pack {
-                self.audio.proc.setPack(pack)
-                done(true)
-            } else {
+            guard let pack = pack else {
+                self.busy = false
                 self.alertMessage = err ?? "사운드를 만들 수 없어요."
                 done(false)
+                return
+            }
+            self.swapPack(pack) {
+                self.busy = false
+                done(true)
             }
         }
         switch currentItem {
@@ -219,6 +240,24 @@ final class EngineController: ObservableObject {
         }
     }
 
+    /// 오디오 스레드가 팩에서 손을 뗀 것을 확인한 뒤 교체한다 (렌더 중 교체 금지)
+    private func swapPack(_ pack: EnginePack, done: @escaping () -> Void) {
+        let p = audio.proc
+        p.active = false
+        let before = p.idleAcks
+        var tries = 0
+        func check() {
+            tries += 1
+            if p.idleAcks != before || tries > 8 || !audio.isGraphRunning {
+                p.setPack(pack)
+                done()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { check() }
+            }
+        }
+        check()
+    }
+
     // MARK: - 설정 적용
 
     func applyChain() {
@@ -233,11 +272,15 @@ final class EngineController: ObservableObject {
         p.popsAmt = settings.pops
     }
 
-    /// 출력 방식·샘플레이트가 바뀌면 오디오를 새로 만든다
+    /// 버퍼·샘플레이트·믹스 설정이 바뀌면 오디오 경로만 새로 만든다 (사운드는 그대로 유지)
     func restartAudioIfRunning() {
         guard running else { return }
-        stop()
-        start()
+        audio.proc.active = false
+        configureAudio()
+        audio.rebuildGraph()
+        applyChain()
+        applyControls()
+        audio.proc.active = true
     }
 
     func setPedal(_ v: Double) {
@@ -249,23 +292,27 @@ final class EngineController: ObservableObject {
 
     @objc private func routeChanged(_ note: Notification) {
         guard running else { return }
-        // 차량 연결(CarPlay 등) 후 출력 장치가 바뀌면 오디오를 새로 만들어야 끊김이 없음
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.running else { return }
-            let before = self.audio.sampleRate
-            self.audio.configureSession(mixWithOthers: self.settings.mixWithOthers,
-                                        preferredRate: self.settings.rate,
-                                        lowLatency: self.settings.lowLatency)
-            self.audio.proc.active = false
-            self.audio.rebuildGraph()
-            self.applyChain()
-            if self.audio.sampleRate != before {
-                self.audio.invalidatePacksIfRateChanged()
-                self.loadPack { ok in if ok { self.audio.proc.active = true } }
-            } else {
-                self.audio.proc.active = true
-            }
+        let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+        let reason = AVAudioSession.RouteChangeReason(rawValue: raw) ?? .unknown
+        switch reason {
+        case .newDeviceAvailable, .oldDeviceUnavailable, .override,
+             .categoryChange, .noSuitableRouteForCategory, .routeConfigurationChange:
+            // 차량 연결/해제 후에는 버퍼 크기와 그래프를 다시 맞춘다
+            DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
+        default:
+            break
         }
+    }
+
+    /// 사운드(팩)는 유지하고 세션·그래프만 다시 만든다 → 무음 구간이 거의 없다
+    private func rebuildKeepingSound() {
+        guard running else { return }
+        audio.proc.active = false
+        configureAudio()
+        audio.rebuildGraph()
+        applyChain()
+        applyControls()
+        audio.proc.active = true
     }
 
     @objc private func interrupted(_ note: Notification) {
@@ -273,16 +320,26 @@ final class EngineController: ObservableObject {
               let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         if type == .ended && running {
-            try? AVAudioSession.sharedInstance().setActive(true)
-            audio.restartGraphIfNeeded()
+            DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
         }
     }
 
-    @objc private func becameActive() {
-        if running { audio.restartGraphIfNeeded() }
+    @objc private func engineConfigChanged(_ note: Notification) {
+        guard running else { return }
+        DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
     }
 
-    // MARK: - UI 갱신
+    @objc private func mediaServicesReset() {
+        guard running else { return }
+        DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
+    }
+
+    @objc private func becameActive() {
+        guard running else { return }
+        if audio.restartGraphIfNeeded() { recoveries += 1 }
+    }
+
+    // MARK: - 워치독 / UI 갱신
 
     private func startUITimer() {
         let t = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
@@ -300,7 +357,13 @@ final class EngineController: ObservableObject {
             speed = p.uiSpeed
             throttle = p.uiThr
         }
-        // 상태 / 진단
+
+        wdTicks += 1
+        if wdTicks >= 20 {
+            wdTicks = 0
+            watchdog()
+        }
+
         if !running {
             statusText = "대기"
         } else if settings.virtualPedal {
@@ -313,15 +376,41 @@ final class EngineController: ObservableObject {
             statusText = "GPS 찾는 중…"
         }
 
-        var s = String(format: "%.1fkHz · 출력지연 %dms · %@",
-                       audio.sampleRate / 1000, audio.outputLatencyMs, audio.routeName)
+        var s = String(format: "%.1fkHz · 버퍼 %dms · %@%@",
+                       audio.sampleRate / 1000, audio.outputLatencyMs,
+                       audio.routeName, audio.isCarAudio ? " (차량)" : "")
         if running && !settings.virtualPedal {
             let src = loc.source.isEmpty ? "GPS" : loc.source
             let iv = loc.interval > 0 ? String(format: "%.1f초", loc.interval) : "-"
             let sensor = !imu.enabled ? "꺼짐" : (imu.ok ? "사용 중" : "학습 \(min(imu.nExc, 4))/4")
             s += String(format: " · %@ %@ ±%dm · 센서 %@", src, iv, Int(loc.accuracy), sensor)
         }
+        if recoveries > 0 { s += " · 복구 \(recoveries)회" }
         diagText = s
+    }
+
+    /// 1초마다: 오디오가 실제로 나가고 있는지 확인하고, 멈췄으면 되살린다
+    private func watchdog() {
+        guard running, !busy else {
+            lastFrames = audio.proc.renderedFrames
+            return
+        }
+        let frames = audio.proc.renderedFrames
+        let advanced = frames != lastFrames
+        lastFrames = frames
+
+        if !audio.isGraphRunning {
+            recoveries += 1
+            rebuildKeepingSound()
+            lastFrames = audio.proc.renderedFrames
+            return
+        }
+        if !advanced && audio.proc.active {
+            // 그래프는 돌고 있다는데 프레임이 안 나간다 → 세션부터 되살린다
+            recoveries += 1
+            rebuildKeepingSound()
+            lastFrames = audio.proc.renderedFrames
+        }
     }
 
     private func updateNowPlaying() {

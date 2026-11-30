@@ -242,8 +242,8 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             label("출력")
             Picker("재생 방식", selection: $s.lowLatency) {
+                Text("안정 (끊김 방지)").tag(false)
                 Text("저지연").tag(true)
-                Text("안정 (큰 버퍼)").tag(false)
             }
             .pickerStyle(.segmented)
             .onChange(of: s.lowLatency) { _ in c.restartAudioIfRunning() }
@@ -256,7 +256,9 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .onChange(of: s.rate) { _ in c.restartAudioIfRunning() }
 
-            Toggle("다른 앱 소리와 함께 재생", isOn: $s.mixWithOthers)
+            Text("CarPlay 연결 시에는 버퍼를 자동으로 더 크게 잡고, 차가 정한 샘플레이트를 그대로 씁니다.")
+                .font(.caption2).foregroundColor(gray)
+            Toggle("음악과 함께 재생 (배기음 겹치기)", isOn: $s.mixWithOthers)
                 .font(.subheadline).foregroundColor(.white)
                 .onChange(of: s.mixWithOthers) { _ in c.restartAudioIfRunning() }
         }

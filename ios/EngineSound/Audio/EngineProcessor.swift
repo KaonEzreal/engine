@@ -41,6 +41,10 @@ final class EngineProcessor {
     /// 팩이 준비되고 재생 중일 때만 true
     var active = false
 
+    /// 사운드는 44.1kHz 로 만들어 두고, 출력 샘플레이트 차이는 여기서 보정한다.
+    /// (출력이 바뀌어도 사운드를 다시 만들지 않으므로 끊김이 없다)
+    var srRatio: Double = 1
+
     // MARK: UI 가 읽는 상태
     var uiRpm: Double = 0
     var uiGear: Int = 1
@@ -48,6 +52,10 @@ final class EngineProcessor {
     var uiThr: Double = 0
     var uiOver: Bool = false
     var renderedBlocks: Int = 0
+    /// 렌더된 총 프레임 수 (워치독이 '소리가 실제로 나오는지' 확인하는 데 쓴다)
+    var renderedFrames: UInt64 = 0
+    /// 비활성 상태로 렌더를 마친 횟수 (팩 교체 전에 오디오 스레드가 손을 뗐는지 확인)
+    var idleAcks: UInt32 = 0
 
     // MARK: 내부 상태
     private var pack: EnginePack?
@@ -300,11 +308,13 @@ final class EngineProcessor {
             let r = layers[i].rate
 
             if g0v < 1e-5 && g1v < 1e-5 {
-                layers[i].pos = (layers[i].pos + r * Double(N)).truncatingRemainder(dividingBy: Double(len))
+                layers[i].pos = (layers[i].pos + r * srRatio * Double(N))
+                    .truncatingRemainder(dividingBy: Double(len))
                 layers[i].gain = 0
                 continue
             }
             let dg = (g1v - g0v) / Double(N)
+            let step = r * srRatio
             let L = layers[i].L, R = layers[i].R
             var p = layers[i].pos
             for n in 0..<N {
@@ -314,7 +324,7 @@ final class EngineProcessor {
                 let g = g0v + dg * Double(n)
                 outL[n] += Float((Double(L[i0]) + (Double(L[i1]) - Double(L[i0])) * f) * g)
                 outR[n] += Float((Double(R[i0]) + (Double(R[i1]) - Double(R[i0])) * f) * g)
-                p += r
+                p += step
                 while p >= Double(len) { p -= Double(len) }
             }
             layers[i].pos = p
@@ -326,7 +336,11 @@ final class EngineProcessor {
     func render(frames N: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         outL.update(repeating: 0, count: N)
         if outR != outL { outR.update(repeating: 0, count: N) }
-        guard active, let p = pack, N <= maxFrames else { return }
+        guard active, let p = pack, N <= maxFrames else {
+            idleAcks &+= 1
+            return
+        }
+        renderedFrames &+= UInt64(N)
 
         applyPending()
         let dt = Double(N) / sampleRate
@@ -369,7 +383,7 @@ final class EngineProcessor {
             var pos = voices[k].pos
             let len = voices[k].len
             let gain = voices[k].gain
-            let rate = voices[k].rate
+            let rate = voices[k].rate * srRatio
             var n = 0
             while n < N && pos < Double(len - 1) {
                 let i0 = Int(pos)

@@ -21,6 +21,8 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
     let ampL = load ? 1.0 : 0.5
     let bdel = E.bankDelay ?? [Double](repeating: 0, count: nb)
     let ncyl = E.cyl.count
+    // 연소 시점의 미세한 흔들림(샘플). 금속적인 '기계음' 느낌을 없애 준다.
+    let timeJit = 0.00035 * Synth.SR * (load ? 1 : 1.4)
     var banks = [[Float]](repeating: [Float](repeating: 0, count: n), count: nb)
     var gate = [Float](repeating: 0, count: n)
 
@@ -28,10 +30,10 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
         let b = c.bank % nb
         let d = Int(((c.delay + bdel[b]) / 1000 * Synth.SR).rounded())
         for i in firings(phase, c.angle / 720) {
-            var p = i + d
-            if p >= n {
+            var p = i + d + Int((timeJit * R.n()).rounded())
+            if p >= n || p < 0 {
                 if !circular { continue }
-                p %= n
+                p = ((p % n) + n) % n
             }
             let interval = 120 / max(rpm.at(i), 300) / Double(ncyl)
             let width = min(interval * 0.32, 0.0042) * (load ? 0.85 : 1.15)
@@ -53,7 +55,8 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
     for b in 0..<nb {
         var y = pipe(banks[b], E.res[b] * 0.55, load ? tauG : tauG + 0.06, 0.28, circular)
         let body = filt(y, biquad(.bp, E.res[b], 1.4), circular)
-        for i in 0..<n { y[i] = y[i] + 0.8 * body[i] }
+        let body2 = filt(y, biquad(.bp, E.res[b] * 2.1, 1.1), circular)
+        for i in 0..<n { y[i] = y[i] + 0.8 * body[i] + 0.35 * body2[i] }
         shaped.append(y)
     }
 
@@ -62,6 +65,22 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
                       biquad(.hp, 150), circular)
     let sig = rmsOf(shaped[0])
     let breathAmt = (load ? 0.22 : 0.1) * sig / rmsOf(breath)
+
+    // 흡기 로어: 실제 차에서 크게 들리는 광대역 '우우웅'. rpm 이 오를수록 밝아진다.
+    let indRaw = noiseBuf(n, R)
+    let ind1 = filt(indRaw, biquad(.bp, 180 + rel * 700, 0.8), circular)
+    let ind2 = filt(indRaw, biquad(.bp, 900 + rel * 600, 0.7), circular)
+    var induction = [Float](repeating: 0, count: n)
+    let indAmt = (load ? 0.22 : 0.06) * sig / rmsOf(ind1)
+    for i in 0..<n {
+        induction[i] = Float((Double(ind1[i]) + 0.6 * Double(ind2[i])) * indAmt
+                             * (0.75 + 0.25 * Double(gate[i])))
+    }
+
+    // 밸브트레인 등 기계 소음 (저회전에서 더 또렷)
+    var mech = filt(filt(noiseBuf(n, R), biquad(.hp, 3200), circular), biquad(.lp, 7000), circular)
+    let mechAmt = 0.06 * (1 - 0.5 * rel) * sig / rmsOf(mech)
+    for i in 0..<n { mech[i] = Float(Double(mech[i]) * mechAmt) }
 
     // 터보/슈퍼차저 와인
     var whine = [Float](repeating: 0, count: n)
@@ -98,6 +117,7 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
         let common = Double(breath[i]) * breathAmt * Double(gate[i]) * 0.8
             + Double(breath[(i + 97) % n]) * breathAmt * 0.2
             + Double(whine[i]) + (clat != nil ? Double(clat![i]) * Double(gate[i]) : 0)
+            + Double(induction[i]) + Double(mech[i]) * (0.4 + 0.6 * Double(gate[i]))
         L[i] = Float(a * 0.8 + b * 0.35 + common)
         Rr[i] = Float(b * 0.8 + a * 0.35 + common)
     }
@@ -133,7 +153,7 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
 /// 크로스페이드용 rpm 지점들 (1.45배씩)
 func rpmPoints(_ idle: Double, _ red: Double) -> [Double] {
     let top = red * 1.06
-    let count = max(5, Int((log(top / idle) / log(1.45)).rounded(.up)) + 1)
+    let count = max(5, Int((log(top / idle) / log(1.32)).rounded(.up)) + 1)
     let r = pow(top / idle, 1 / Double(count - 1))
     return (0..<count).map { k in (idle * pow(r, Double(k)) / 10).rounded() * 10 }
 }
