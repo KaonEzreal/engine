@@ -55,7 +55,12 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
     var shaped = [[Float]]()
     shaped.reserveCapacity(nb)
     for b in 0..<nb {
-        var y = pipe(banks[b], E.res[b] * 0.55, load ? tauG : tauG + 0.06, 0.28, circular)
+        let g = load ? tauG : tauG + 0.06
+        // 배기관 두 개(길이 다름)가 콜렉터에서 합쳐지는 구조.
+        // 단일 빗살 공명만 쓰면 '관을 때리는' 금속성 소리가 된다.
+        var y = pipe(banks[b], E.res[b] * 0.55, g, 0.28, circular)
+        let y2 = pipe(banks[b], E.res[b] * 0.55 * 1.13, g * 0.8, 0.34, circular)
+        for i in 0..<n { y[i] = Float(0.74 * Double(y[i]) + 0.40 * Double(y2[i])) }
         let body = filt(y, biquad(.bp, E.res[b], 1.4), circular)
         // 2차 공명(고음 쪽)은 소량만 — 많으면 날카로워진다
         let body2 = filt(y, biquad(.bp, E.res[b] * 2.1, 1.1), circular)
@@ -136,10 +141,13 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
         Rr[i] = Float(b * 0.8 + a * 0.35 + common)
     }
 
-    // 머플러: 웹앱의 1.6배는 너무 밝았다 → 1.15배로 낮춰 둔탁하게
-    let cutoff = (load ? E.mon : E.moff) * (0.85 + 0.5 * rel) * 1.15
+    // 머플러: 웹앱의 1.6배는 너무 밝았다 → 1.15배로 낮춰 둔탁하게.
+    // 터보차저는 터빈이 고차 배기 성분을 흡수하므로 더 둔탁해진다(실제 특성).
+    let turboDamp = 1 - 0.22 * min(E.turbo, 1)
+    let cutoff = (load ? E.mon : E.moff) * (0.85 + 0.5 * rel) * 1.15 * turboDamp
     // 중고역 포화(rasp)는 배기 성격이지만 과하면 톱질 소리가 된다 → noise 와 함께 줄인다
     let raspAmt = (load ? 0.55 : 0.18) * (0.6 + 0.6 * rel) * (0.4 + 0.6 * noise)
+        * (1 - 0.3 * min(E.turbo, 1))
     var out = [L, Rr].map { x -> [Float] in
         // 배기 '거친 맛'(rasp): 중고역을 살짝 포화시켜 다시 섞음
         let hp = filt(filt(x, biquad(.hp, 900), circular), biquad(.lp, 4500), circular)
@@ -149,7 +157,18 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
             y0[i] = Float(Double(x[i]) + raspAmt * xr * tanh(2.2 * Double(hp[i]) / hr) * 0.5)
         }
         var y = filt(y0, biquad(.lp, cutoff), circular)
-        y = filt(y, biquad(.hp, 30), circular)
+
+        // ── 배기 음색(voicing) ──
+        // 실제 배기 스펙트럼의 형태: 저역 강세 + 콜렉터/머플러 공명(그로울) + 흡음 딥
+        let low = filt(y, biquad(.lp, 120, 0.9), circular)          // 저역 셸프용
+        let growl = filt(y, biquad(.bp, E.res[0] * 1.35, 1.1), circular)
+        let honk = filt(y, biquad(.bp, min(E.res[0] * 5.5, 1400), 1.4), circular)
+        let lowBoost = 0.9 + 0.3 * min(E.turbo, 1)                  // 터보는 더 깊게
+        for i in 0..<n {
+            y[i] = Float(Double(y[i]) + lowBoost * Double(low[i])
+                         + 0.5 * Double(growl[i]) - 0.35 * Double(honk[i]))
+        }
+        y = filt(y, biquad(.hp, 28), circular)
         return y
     }
 

@@ -127,6 +127,10 @@ let ENGINES: [EngineSpec] = [
                bankDelay: [0, 0.8], tau: 7.5, red: 7200, idle: 750,
                mon: 3000, moff: 1150, turbo: 1, bov: 1, popsAmt: 1.5, gears: AUTO8, fd: 2.9),
 
+    EngineSpec(id: "v6_na", name: "V6 자연흡기 (스포츠)", cat: "V6·V10·V12·박서", desc: "경쾌한 중고음 · 선형적인 고회전",
+               cyl: even(6, true), res: [250, 265], bankDelay: [0, 0.35], tau: 4.8, red: 7600, idle: 800,
+               mon: 4400, moff: 1600, popsAmt: 0.8, gears: Array(SPORT.prefix(6)), fd: 3.7),
+
     EngineSpec(id: "v6_tt", name: "V6 트윈터보", cat: "V6·V10·V12·박서", desc: "단단한 중음 + 터보",
                cyl: even(6, true), res: [240, 255], bankDelay: [0, 0.4], tau: 5.5, red: 7000, idle: 800,
                mon: 3600, moff: 1400, turbo: 1, bov: 1, popsAmt: 1, gears: SPORT, fd: 3.4),
@@ -138,6 +142,10 @@ let ENGINES: [EngineSpec] = [
     EngineSpec(id: "v12_na", name: "V12 자연흡기 (GT)", cat: "V6·V10·V12·박서", desc: "가장 매끄럽고 웅장한 고음",
                cyl: even(12, true), res: [385, 400], bankDelay: [0, 0.2], tau: 3.0, red: 9000, idle: 950,
                mon: 6800, moff: 2300, popsAmt: 1, gears: SPORT, fd: 3.2),
+
+    EngineSpec(id: "v12_tt", name: "V12 트윈터보 (하이퍼카)", cat: "V6·V10·V12·박서", desc: "깊고 두터운 저음 + 터보",
+               cyl: even(12, true), res: [330, 345], bankDelay: [0, 0.25], tau: 4.2, red: 7500, idle: 800,
+               mon: 4200, moff: 1500, turbo: 1, bov: 1, popsAmt: 1.2, gears: AUTO8, fd: 3.0),
 
     EngineSpec(id: "h4_turbo", name: "수평대향 4기통 터보 (랠리)", cat: "V6·V10·V12·박서", desc: "부등장 헤더의 럼블",
                cyl: [Cyl(0, 0, 0, 1), Cyl(180, 1, 1.9, 0.92), Cyl(360, 0, 0.5, 1.06), Cyl(540, 1, 2.7, 0.95)],
