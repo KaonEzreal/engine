@@ -7,6 +7,45 @@
 
 import Foundation
 
+/// 주행 모드별 변속 성향.
+/// 실제 자동변속기처럼 '변속 rpm'을 정하면, 기어비를 통해 변속이 일어나는
+/// '속도'가 자동으로 결정된다 (에코는 낮은 속도에서 일찍, 스포츠는 늦게).
+private struct ShiftProfile {
+    /// 업시프트 rpm = 레드존 × (upLo + (upHi-upLo) × 스로틀)
+    let upLo: Double
+    let upHi: Double
+    /// 다운시프트 기준 = 레드존 × down
+    let down: Double
+    /// 연속 변속 금지 시간
+    let cooldown: Double
+    /// 업시프트 시 토크 컷(소리 끊김) 깊이와 길이
+    let cutDepth: Double
+    let cutTime: Double
+    /// 변속음 크기
+    let shotGain: Double
+    /// 다운시프트 블립(레브매칭) 크기. 0 이면 조용히 바뀐다.
+    let blipGain: Double
+    /// 변속 직후 rpm 수렴 시정수 (작을수록 칼같이 떨어진다)
+    let postTau: Double
+    /// 업시프트 직후 팝 확률
+    let popsOnUp: Double
+    /// 감속 팝 양 배수
+    let popScale: Double
+}
+
+/// 0 = 에코, 1 = 노말, 2 = 스포츠
+private let shiftProfiles: [ShiftProfile] = [
+    ShiftProfile(upLo: 0.28, upHi: 0.62, down: 0.18, cooldown: 0.8,
+                 cutDepth: 0.25, cutTime: 0.10, shotGain: 0.45, blipGain: 0,
+                 postTau: 0.30, popsOnUp: 0, popScale: 0.3),
+    ShiftProfile(upLo: 0.36, upHi: 0.80, down: 0.24, cooldown: 0.6,
+                 cutDepth: 0.60, cutTime: 0.13, shotGain: 0.85, blipGain: 0.6,
+                 postTau: 0.18, popsOnUp: 0.25, popScale: 1.0),
+    ShiftProfile(upLo: 0.50, upHi: 0.97, down: 0.34, cooldown: 0.4,
+                 cutDepth: 1.00, cutTime: 0.18, shotGain: 1.15, blipGain: 1.0,
+                 postTau: 0.09, popsOnUp: 0.8, popScale: 1.7),
+]
+
 /// 가상 변속기 상태
 private struct Sim {
     var gear: Int = 1
@@ -28,6 +67,19 @@ private struct Voice {
     var pos = 0.0
     var rate = 1.0
     var gain = 0.0
+}
+
+extension EngineProcessor {
+    /// 모드별로 업시프트가 일어나는 속도(m/s). 기어비에서 바로 나오는 값이라
+    /// 실제 차의 '속도별 변속 타이밍'과 같은 방식이다. UI 표시용.
+    static func upshiftSpeeds(mode: Int, spec: SimSpec, throttle: Double) -> [Double] {
+        let pf = shiftProfiles[min(max(mode, 0), 2)]
+        let upAt = spec.red * (pf.upLo + (pf.upHi - pf.upLo) * throttle)
+        guard spec.gears.count > 1 else { return [] }
+        return (1..<spec.gears.count).map { g in
+            upAt / 60 / (spec.gears[g - 1] * spec.fd) * spec.tire
+        }
+    }
 }
 
 final class EngineProcessor {
@@ -72,7 +124,7 @@ final class EngineProcessor {
     private var lastMeas: Double? = nil
     private var imuA = 0.0, imuOn = false, imuAge = 9.0
     private var vv = 0.0
-    private var load = 0.0, cut = 0.0
+    private var load = 0.0, cut = 0.0, cutTime = 0.15
     private var lpL = 0.0, lpR = 0.0
 
     private var voices = [Voice](repeating: Voice(), count: 8)
@@ -258,35 +310,46 @@ final class EngineProcessor {
             return
         }
 
-        // 변속
+        // 변속 (모드별 변속 rpm → 기어비를 통해 변속 속도가 결정된다)
+        let pf = shiftProfiles[min(max(shiftMode, 0), 2)]
+        let red = s.red
         if sim.v < 1.5 {
             sim.gear = 1
-        } else if sim.time - sim.lastShift >= ((virtualMode || useImu) ? 0.5 : 1.2) {
-            let k = min(max(shiftMode, 0), 2)
-            let red = s.red
-            let upL = [0.33, 0.40, 0.55][k]
-            let upH = [0.72, 0.92, 0.97][k]
-            let dn = [0.20, 0.25, 0.33][k]
-            let upAt = red * (upL + (upH - upL) * sim.thr)
-            let r = raw(sim.gear)
-            var to = 0
-            if r > upAt && sim.gear < s.gears.count {
-                to = sim.gear + 1
-            } else if sim.gear > 1 && sim.thr > 0.8 && r < red * 0.5
-                        && raw(sim.gear - 1) < red * upH * 0.85 {
-                to = sim.gear - 1
-            } else if sim.gear > 1 && r < red * dn {
-                to = sim.gear - 1
-            }
-            if to != 0 {
-                let up = to > sim.gear
-                sim.gear = to
-                sim.lastShift = sim.time
-                if up {
-                    cut = 0.8
-                    play(p.up)
-                } else {
-                    play(p.down)
+        } else {
+            // GPS 만 쓸 때는 측정이 느려 쿨다운을 더 길게 (오판 방지)
+            let cd = (virtualMode || useImu) ? pf.cooldown : max(pf.cooldown, 1.2)
+            if sim.time - sim.lastShift >= cd {
+                let upAt = red * (pf.upLo + (pf.upHi - pf.upLo) * sim.thr)
+                let r = raw(sim.gear)
+                var to = 0
+                if r > upAt && sim.gear < s.gears.count {
+                    to = sim.gear + 1
+                } else if sim.gear > 1 && sim.thr > 0.8 && r < red * 0.5
+                            && raw(sim.gear - 1) < red * pf.upHi * 0.85 {
+                    to = sim.gear - 1          // 킥다운
+                } else if sim.gear > 1 && r < red * pf.down {
+                    to = sim.gear - 1
+                }
+                if to != 0 {
+                    let up = to > sim.gear
+                    sim.gear = to
+                    sim.lastShift = sim.time
+                    cutTime = pf.cutTime
+                    if up {
+                        cut = pf.cutDepth
+                        // 변속음을 '그 순간의 rpm'에 맞춰 재생한다.
+                        // 고정 피치로 틀면 에코 모드에서도 레이싱 변속음이 난다.
+                        let rate = min(max(sim.rpm / (red * 0.82), 0.35), 1.6)
+                        play(p.up, gain: pf.shotGain, rate: rate)
+                        // 스포츠에서는 변속 직후 팝
+                        if sim.thr > 0.5 && rnd() < pf.popsOnUp && !p.pops.isEmpty {
+                            let i = min(Int(rnd() * Double(p.pops.count)), p.pops.count - 1)
+                            play(p.pops[i], gain: 0.55 + 0.45 * rnd(), rate: 0.9 + 0.2 * rnd())
+                        }
+                    } else if pf.blipGain > 0 {
+                        let rate = min(max(sim.rpm / (red * 0.55), 0.35), 1.6)
+                        play(p.down, gain: pf.blipGain * pf.shotGain, rate: rate)
+                    }
                 }
             }
         }
@@ -299,7 +362,9 @@ final class EngineProcessor {
             if slip > t { t += (slip - t) * fade }
         }
         t = min(max(t, s.idle), s.red)
-        sim.rpm += (t - sim.rpm) * lp(0.12)
+        // 변속 직후에는 모드별로 빠르게 수렴 (스포츠는 칼같이, 에코는 부드럽게)
+        let rpmTau = (sim.time - sim.lastShift) < 0.5 ? pf.postTau : 0.12
+        sim.rpm += (t - sim.rpm) * lp(rpmTau)
     }
 
     /// rpm 에 맞춰 두 레이어를 크로스페이드 + 피치 보정해 더함
@@ -372,7 +437,7 @@ final class EngineProcessor {
         let target = sim.over ? 0 : 0.3 + 0.7 * sim.thr
         let fast = virtualMode || (imuOn && imuAge < 0.5)
         load += (target - load) * (1 - exp(-dt / (fast ? 0.08 : 0.35)))
-        cut = max(0, cut - dt / 0.15)
+        cut = max(0, cut - dt / max(cutTime, 0.05))
 
         mixLayers(&p.on, sim.rpm, load * (1 - cut), outL, outR, N)
 
@@ -393,8 +458,9 @@ final class EngineProcessor {
         }
 
         // 감속 팝
+        let popScale = useTransmission ? shiftProfiles[min(max(shiftMode, 0), 2)].popScale : 1.0
         if sim.over && sim.rpm > p.spec.red * 0.35 && !p.pops.isEmpty
-            && rnd() < dt * 2 * p.popRate * popsAmt {
+            && rnd() < dt * 2 * p.popRate * popsAmt * popScale {
             let idx = min(Int(rnd() * Double(p.pops.count)), p.pops.count - 1)
             play(p.pops[idx], gain: 0.5 + 0.5 * rnd(), rate: 0.9 + 0.25 * rnd())
         }

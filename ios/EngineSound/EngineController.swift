@@ -141,6 +141,24 @@ final class EngineController: ObservableObject {
         ENGINES.map { SoundItem.engine($0) } + sounds.items.map { SoundItem.custom($0) }
     }
 
+    /// 현재 엔진·모드의 변속 제원 (UI 표시용)
+    var simSpec: SimSpec {
+        switch currentItem {
+        case .engine(let e):
+            return SimSpec(gears: e.gears, fd: e.fd, tire: 2.0, idle: e.idle, red: e.red)
+        case .custom(let c):
+            return SimSpec(gears: [3.13, 2.59, 1.88, 1.48, 1.18, 0.98, 0.84],
+                           fd: 3.6, tire: 2.0, idle: min(800, c.baseRpm), red: c.redline)
+        }
+    }
+
+    /// "15 · 26 · 38 … km/h" — 가벼운 가속 시 업시프트가 일어나는 속도
+    var shiftSpeedText: String {
+        let v = EngineProcessor.upshiftSpeeds(mode: settings.shift, spec: simSpec, throttle: 0.2)
+        guard !v.isEmpty else { return "-" }
+        return v.map { String(Int(($0 * 3.6).rounded())) }.joined(separator: " · ") + " km/h"
+    }
+
     /// 게이지에 보일 기어 표시 (변속 없는 모드에서는 D)
     var gearLabel: String {
         guard running else { return "N" }

@@ -134,13 +134,19 @@ struct ContentView: View {
                  : "변속음 없이 rpm 이 가속·감속에 직접 따라갑니다.")
                 .font(.caption2).foregroundColor(gray)
             if s.useTransmission {
-                label("변속 성향")
+                label("주행 모드")
                 Picker("", selection: $s.shift) {
-                    Text("컴포트").tag(0)
-                    Text("노멀").tag(1)
+                    Text("에코").tag(0)
+                    Text("노말").tag(1)
                     Text("스포츠").tag(2)
                 }
                 .pickerStyle(.segmented)
+                Text("변속 속도(가벼운 가속): \(c.shiftSpeedText)")
+                    .font(.caption2).foregroundColor(gray)
+                Text(["일찍 변속 · 낮은 rpm · 조용한 변속",
+                      "일반적인 변속 타이밍 · 블립 있음",
+                      "늦게 변속 · 높은 rpm · 레브컷·팝"][min(max(s.shift, 0), 2)])
+                    .font(.caption2).foregroundColor(gray)
             }
             Toggle("가상 페달 모드 (주차 테스트)", isOn: $s.virtualPedal)
                 .font(.subheadline)
