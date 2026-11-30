@@ -36,6 +36,9 @@ final class EngineProcessor {
     var virtualMode = false
     var pedal: Double = 0
     var shiftMode: Int = 1
+    /// 가상 변속기 사용 여부. false 면 업/다운시프트와 그 소리가 없고
+    /// rpm 이 가속·감속(스로틀)에 직접 따라간다 (CVT 느낌).
+    var useTransmission = false
     var popsAmt: Double = 1
     var volume: Double = 0.85
     /// 팩이 준비되고 재생 중일 때만 true
@@ -234,6 +237,20 @@ final class EngineProcessor {
             let a = abs(aEst) < 0.25 ? 0 : aEst
             sim.thr += (min(max(a / 2.5, 0), 1) - sim.thr) * lp(thrTau)
             if a < -0.7 { sim.over = true } else if a > -0.25 { sim.over = false }
+        }
+
+        if !useTransmission {
+            // 변속 없는 모드: 속도로 기본 회전수, 스로틀로 끌어올린다
+            sim.gear = 1
+            let vmax = s.red / 60 / (s.gears[s.gears.count - 1] * s.fd) * s.tire
+            let vn = min(max(sim.v / max(vmax, 1), 0), 1)
+            let x = min(max(0.34 * pow(vn, 0.6) + 0.78 * sim.thr, 0), 1)
+            var t = s.idle + (s.red * 0.93 - s.idle) * x
+            if sim.over { t -= (t - s.idle) * 0.18 }   // 감속 중엔 조금 더 내린다
+            t = min(max(t, s.idle), s.red)
+            // 올라갈 때는 빠르게, 내려갈 때는 엔진 관성처럼 천천히
+            sim.rpm += (t - sim.rpm) * lp(t > sim.rpm ? 0.18 : 0.33)
+            return
         }
 
         // 변속

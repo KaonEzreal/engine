@@ -93,6 +93,9 @@ final class EngineController: ObservableObject {
         settings.$bass.dropFirst().sink { [weak self] _ in self?.applyChain() }.store(in: &bag)
         settings.$pops.dropFirst().sink { [weak self] v in self?.audio.proc.popsAmt = v }.store(in: &bag)
         settings.$shift.dropFirst().sink { [weak self] v in self?.audio.proc.shiftMode = v }.store(in: &bag)
+        settings.$useTransmission.dropFirst().sink { [weak self] v in
+            self?.audio.proc.useTransmission = v
+        }.store(in: &bag)
         settings.$virtualPedal.dropFirst().sink { [weak self] v in
             guard let self = self else { return }
             self.audio.proc.virtualMode = v
@@ -132,6 +135,12 @@ final class EngineController: ObservableObject {
 
     var allItems: [SoundItem] {
         ENGINES.map { SoundItem.engine($0) } + sounds.items.map { SoundItem.custom($0) }
+    }
+
+    /// 게이지에 보일 기어 표시 (변속 없는 모드에서는 D)
+    var gearLabel: String {
+        guard running else { return "N" }
+        return settings.useTransmission ? "\(gear)" : "D"
     }
 
     var currentItem: SoundItem {
@@ -275,6 +284,7 @@ final class EngineController: ObservableObject {
         p.virtualMode = settings.virtualPedal
         p.pedal = pedal
         p.shiftMode = settings.shift
+        p.useTransmission = settings.useTransmission
         p.popsAmt = settings.pops
     }
 

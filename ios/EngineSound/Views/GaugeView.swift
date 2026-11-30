@@ -45,7 +45,7 @@ private struct Geo {
 struct GaugeView: View {
     let rpm: Double
     let speed: Double          // m/s
-    let gear: Int
+    let gearLabel: String
     let throttle: Double
     let redline: Double
     let running: Bool
@@ -132,7 +132,7 @@ struct GaugeView: View {
         ctx.fill(Path(ellipseIn: well), with: .color(cWell))
 
         let gearColor: Color = running ? .white : Color(red: 0.35, green: 0.37, blue: 0.41)
-        let gearText = Text(running ? "\(gear)" : "N")
+        let gearText = Text(gearLabel)
             .font(.system(size: g.s * 0.08, weight: .bold)).foregroundColor(gearColor)
         ctx.draw(gearText, at: CGPoint(x: g.cx, y: gy))
 

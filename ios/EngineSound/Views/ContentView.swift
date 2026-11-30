@@ -24,7 +24,7 @@ struct ContentView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     header
-                    GaugeView(rpm: c.rpm, speed: c.speed, gear: c.gear,
+                    GaugeView(rpm: c.rpm, speed: c.speed, gearLabel: c.gearLabel,
                               throttle: c.throttle, redline: c.currentItem.redline,
                               running: c.running)
                         .padding(.horizontal, 8)
@@ -126,13 +126,22 @@ struct ContentView: View {
 
     private var shiftSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            label("변속 성향")
-            Picker("", selection: $s.shift) {
-                Text("컴포트").tag(0)
-                Text("노멀").tag(1)
-                Text("스포츠").tag(2)
+            Toggle("가상 변속기 (업/다운시프트)", isOn: $s.useTransmission)
+                .font(.subheadline)
+                .foregroundColor(.white)
+            Text(s.useTransmission
+                 ? "기어를 올리고 내리며 변속음·블립이 재생됩니다."
+                 : "변속음 없이 rpm 이 가속·감속에 직접 따라갑니다.")
+                .font(.caption2).foregroundColor(gray)
+            if s.useTransmission {
+                label("변속 성향")
+                Picker("", selection: $s.shift) {
+                    Text("컴포트").tag(0)
+                    Text("노멀").tag(1)
+                    Text("스포츠").tag(2)
+                }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
             Toggle("가상 페달 모드 (주차 테스트)", isOn: $s.virtualPedal)
                 .font(.subheadline)
                 .foregroundColor(.white)
