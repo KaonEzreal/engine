@@ -1,0 +1,3 @@
+/* 홈 화면에 보이는 앱 이름 */
+"CFBundleDisplayName" = "엔진 사운드";
+"CFBundleName" = "엔진 사운드";
