@@ -257,22 +257,44 @@ func makePop(res0: Double, _ R: Rng, _ dur: Double) -> [[Float]] {
 }
 
 /// 엔진 하나의 전체 사운드 묶음 생성 (무거움 → 백그라운드에서 호출)
+///
+/// 레이어마다 난수를 따로 주기 때문에 코어를 나눠 동시에 만들 수 있다.
+/// (순차로 만들면 시동 버튼을 누른 뒤 몇 초를 기다려야 한다)
 func buildPack(_ E: EngineSpec) -> EnginePack {
     var seed: Int32 = 0
     for ch in E.id.unicodeScalars { seed = seed &* 31 &+ Int32(bitPattern: ch.value) }
-    let R = Rng(seed: seed)
+
+    let points = rpmPoints(E.idle, E.red)
+    let count = points.count
+    var onData = [[[Float]]](repeating: [], count: count)
+    var offData = [[[Float]]](repeating: [], count: count)
+
+    onData.withUnsafeMutableBufferPointer { onBuf in
+        offData.withUnsafeMutableBufferPointer { offBuf in
+            DispatchQueue.concurrentPerform(iterations: count * 2) { k in
+                let i = k / 2
+                let load = (k % 2 == 0)
+                let r = Rng(seed: seed &+ Int32(truncatingIfNeeded: k &* 7919))
+                let st = makeLoop(E, points[i], load, r)
+                if load { onBuf[i] = st } else { offBuf[i] = st }
+            }
+        }
+    }
 
     var owned: [UnsafeMutablePointer<Float>] = []
     var on: [Layer] = []
     var off: [Layer] = []
-    for r in rpmPoints(E.idle, E.red) {
-        on.append(makeLayer(rpm: r, makeLoop(E, r, true, R), owned: &owned))
-        off.append(makeLayer(rpm: r, makeLoop(E, r, false, R), owned: &owned))
+    for i in 0..<count {
+        on.append(makeLayer(rpm: points[i], onData[i], owned: &owned))
+        off.append(makeLayer(rpm: points[i], offData[i], owned: &owned))
     }
-    let up = makeShot(makeUpshift(E, R), owned: &owned)
-    let down = makeShot(makeBlip(E, R), owned: &owned)
+
+    let shiftRng = Rng(seed: seed &+ 104_729)
+    let up = makeShot(makeUpshift(E, shiftRng), owned: &owned)
+    let down = makeShot(makeBlip(E, shiftRng), owned: &owned)
+    let popRng = Rng(seed: seed &+ 15_485_863)
     let pops = [0.06, 0.09, 0.075, 0.12].map { d in
-        makeShot(makePop(res0: E.res[0], R, d), owned: &owned)
+        makeShot(makePop(res0: E.res[0], popRng, d), owned: &owned)
     }
     return EnginePack(
         on: on, off: off, up: up, down: down, pops: pops,

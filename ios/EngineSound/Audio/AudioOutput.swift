@@ -37,6 +37,12 @@ final class AudioOutput {
         AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
     }
 
+    /// 지연이 큰 출력(차량·블루투스·AirPlay)은 버퍼를 넉넉히 줘야 언더런이 안 난다
+    var needsBigBuffer: Bool {
+        let types: Set<AVAudioSession.Port> = [.carAudio, .bluetoothA2DP, .bluetoothLE, .airPlay]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { types.contains($0.portType) }
+    }
+
     var routeName: String {
         let outs = AVAudioSession.sharedInstance().currentRoute.outputs
         guard let o = outs.first else { return "-" }
@@ -62,7 +68,7 @@ final class AudioOutput {
         }
 
         // 차량 오디오는 차가 정한 샘플레이트를 그대로 쓴다 (리샘플링은 CPU 와 글리치의 원인)
-        if preferredRate > 0 && !isCarAudio {
+        if preferredRate > 0 && !needsBigBuffer {
             try? s.setPreferredSampleRate(preferredRate)
         }
         try? s.setPreferredIOBufferDuration(bufferDuration(lowLatency: lowLatency))
@@ -77,7 +83,7 @@ final class AudioOutput {
 
     /// 무선 CarPlay 는 지연이 크다 → 버퍼를 넉넉히. 폰 스피커는 작게 잡아도 문제없다.
     private func bufferDuration(lowLatency: Bool) -> Double {
-        if isCarAudio { return lowLatency ? 0.023 : 0.046 }
+        if needsBigBuffer { return lowLatency ? 0.023 : 0.046 }
         return lowLatency ? 0.005 : 0.023
     }
 

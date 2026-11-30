@@ -76,6 +76,12 @@ final class EngineController: ObservableObject {
     private var pedal: Double = 0
     private var wdTicks = 0
     private var lastFrames: UInt64 = 0
+    /// 통화 등 인터럽션 중에는 되살리려 하지 않는다 (복구를 방해한다)
+    private var isInterrupted = false
+    private var lastRecoveryAt: Double = 0
+    /// 라우트가 실제로 바뀌었는지 비교용
+    private var lastRouteWasBig = false
+    private var lastRouteName = ""
 
     init() {
         // 사운드는 항상 44.1kHz 로 만든다
@@ -275,12 +281,7 @@ final class EngineController: ObservableObject {
     /// 버퍼·샘플레이트·믹스 설정이 바뀌면 오디오 경로만 새로 만든다 (사운드는 그대로 유지)
     func restartAudioIfRunning() {
         guard running else { return }
-        audio.proc.active = false
-        configureAudio()
-        audio.rebuildGraph()
-        applyChain()
-        applyControls()
-        audio.proc.active = true
+        rebuildKeepingSound()
     }
 
     func setPedal(_ v: Double) {
@@ -295,10 +296,21 @@ final class EngineController: ObservableObject {
         let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
         let reason = AVAudioSession.RouteChangeReason(rawValue: raw) ?? .unknown
         switch reason {
-        case .newDeviceAvailable, .oldDeviceUnavailable, .override,
-             .categoryChange, .noSuitableRouteForCategory, .routeConfigurationChange:
-            // 차량 연결/해제 후에는 버퍼 크기와 그래프를 다시 맞춘다
+        case .newDeviceAvailable, .oldDeviceUnavailable, .override, .categoryChange:
+            // 차량 연결/해제 → 버퍼 크기와 그래프를 다시 맞춘다
             DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
+        case .routeConfigurationChange:
+            // 같은 장치의 설정 변경은 대부분 재구성이 필요 없다.
+            // 괜히 다시 만들면 그때마다 짧은 공백이 생긴다 → 정말 바뀐 경우만.
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if self.audio.needsBigBuffer != self.lastRouteWasBig
+                    || self.audio.routeName != self.lastRouteName {
+                    self.rebuildKeepingSound()
+                } else if !self.audio.isGraphRunning {
+                    if self.audio.restartGraphIfNeeded() { self.recoveries += 1 }
+                }
+            }
         default:
             break
         }
@@ -313,14 +325,23 @@ final class EngineController: ObservableObject {
         applyChain()
         applyControls()
         audio.proc.active = true
+        lastRouteWasBig = audio.needsBigBuffer
+        lastRouteName = audio.routeName
+        lastRecoveryAt = CACurrentMediaTimeShim()
+        lastFrames = audio.proc.renderedFrames
     }
 
     @objc private func interrupted(_ note: Notification) {
         guard let info = note.userInfo,
               let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .ended && running {
-            DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
+        if type == .began {
+            isInterrupted = true
+        } else if type == .ended {
+            isInterrupted = false
+            if running {
+                DispatchQueue.main.async { [weak self] in self?.rebuildKeepingSound() }
+            }
         }
     }
 
@@ -391,7 +412,12 @@ final class EngineController: ObservableObject {
 
     /// 1초마다: 오디오가 실제로 나가고 있는지 확인하고, 멈췄으면 되살린다
     private func watchdog() {
-        guard running, !busy else {
+        guard running, !busy, !isInterrupted else {
+            lastFrames = audio.proc.renderedFrames
+            return
+        }
+        // 되살리기는 3초에 한 번까지 (실패를 반복하면 오히려 복구를 막는다)
+        guard CACurrentMediaTimeShim() - lastRecoveryAt > 3 else {
             lastFrames = audio.proc.renderedFrames
             return
         }
