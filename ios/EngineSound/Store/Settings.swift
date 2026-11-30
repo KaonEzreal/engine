@@ -15,6 +15,10 @@ final class Settings: ObservableObject {
     @Published var pops: Double { didSet { d.set(pops, forKey: "pops") } }
     /// 0=컴포트, 1=노멀, 2=스포츠
     @Published var shift: Int { didSet { d.set(shift, forKey: "shift") } }
+    /// 배기음 외 소음(흡기 로어·숨소리·기계음)의 양. 0 = 깔끔한 배기음만.
+    @Published var noise: Double { didSet { d.set(noise, forKey: "noise") } }
+    /// 공간감(리버브) 양 0~1
+    @Published var reverb: Double { didSet { d.set(reverb, forKey: "reverb") } }
     /// 가상 변속기(업/다운시프트) 사용. 끄면 rpm 이 가속·감속에 직접 따라간다.
     @Published var useTransmission: Bool { didSet { d.set(useTransmission, forKey: "useTransmission") } }
     /// 가상 페달 모드 (주차 테스트용)
@@ -31,9 +35,11 @@ final class Settings: ObservableObject {
             "engine": "v8_cross",
             "volume": 0.85,
             "tone": 0.6,
-            "bass": 0.5,
+            "bass": 0.62,
             "pops": 1.0,
             "shift": 1,
+            "noise": 0.0,
+            "reverb": 0.35,
             "useTransmission": false,
             "virtualPedal": false,
             "lowLatency": false,
@@ -46,6 +52,8 @@ final class Settings: ObservableObject {
         bass = d.double(forKey: "bass")
         pops = d.double(forKey: "pops")
         shift = d.integer(forKey: "shift")
+        noise = d.double(forKey: "noise")
+        reverb = d.double(forKey: "reverb")
         useTransmission = d.bool(forKey: "useTransmission")
         virtualPedal = d.bool(forKey: "virtualPedal")
         lowLatency = d.bool(forKey: "lowLatency")

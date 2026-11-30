@@ -91,6 +91,7 @@ final class EngineController: ObservableObject {
         settings.$volume.dropFirst().sink { [weak self] _ in self?.applyChain() }.store(in: &bag)
         settings.$tone.dropFirst().sink { [weak self] _ in self?.applyChain() }.store(in: &bag)
         settings.$bass.dropFirst().sink { [weak self] _ in self?.applyChain() }.store(in: &bag)
+        settings.$reverb.dropFirst().sink { [weak self] v in self?.audio.applyReverb(v) }.store(in: &bag)
         settings.$pops.dropFirst().sink { [weak self] v in self?.audio.proc.popsAmt = v }.store(in: &bag)
         settings.$shift.dropFirst().sink { [weak self] v in self?.audio.proc.shiftMode = v }.store(in: &bag)
         settings.$useTransmission.dropFirst().sink { [weak self] v in
@@ -242,7 +243,7 @@ final class EngineController: ObservableObject {
         }
         switch currentItem {
         case .engine(let spec):
-            audio.loadEnginePack(spec, done: finish)
+            audio.loadEnginePack(spec, noise: settings.noise, done: finish)
         case .custom(let item):
             let url = sounds.fileURL(item)
             guard FileManager.default.fileExists(atPath: url.path) else {
@@ -277,6 +278,7 @@ final class EngineController: ObservableObject {
 
     func applyChain() {
         audio.applyChain(tone: settings.tone, bass: settings.bass, volume: settings.volume)
+        audio.applyReverb(settings.reverb)
     }
 
     func applyControls() {

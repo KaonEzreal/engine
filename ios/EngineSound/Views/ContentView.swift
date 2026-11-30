@@ -156,7 +156,12 @@ struct ContentView: View {
             slider("볼륨", $s.volume, 0, 1)
             slider("톤 (높을수록 밝게)", $s.tone, 0, 1)
             slider("저음", $s.bass, 0, 1)
+            slider("공간감 (리버브)", $s.reverb, 0, 1)
             slider("팝 · 크래클 양", $s.pops, 0, 2)
+            sliderCommit("배기음 외 소음 (흡기·기계음) — 0 이 가장 깔끔",
+                         $s.noise, 0, 1) { c.reloadPack() }
+            Text("소음 양을 바꾸면 사운드를 다시 만듭니다 (1초쯤).")
+                .font(.caption2).foregroundColor(gray)
         }
         .padding(14)
         .background(card)
@@ -300,6 +305,18 @@ struct ContentView: View {
             Text(t).font(.caption).foregroundColor(gray)
             Slider(value: v, in: lo...hi)
                 .tint(Color(red: 0.04, green: 0.52, blue: 1))
+        }
+    }
+
+    /// 손을 뗀 뒤에만 반영되는 슬라이더 (사운드 재생성이 필요한 값)
+    private func sliderCommit(_ t: String, _ v: Binding<Double>, _ lo: Double, _ hi: Double,
+                              _ commit: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(t).font(.caption).foregroundColor(gray)
+            Slider(value: v, in: lo...hi, onEditingChanged: { editing in
+                if !editing { commit() }
+            })
+            .tint(Color(red: 0.04, green: 0.52, blue: 1))
         }
     }
 

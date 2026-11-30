@@ -5,8 +5,9 @@ import Foundation
 
 /// 엔진 한 구간을 합성한다. 반환은 [L, R].
 /// circular=true: 루프용. 끝과 처음이 이어지도록 원형으로 처리.
+/// noise: 배기음 외 부가 소음(흡기 로어·숨소리·기계음)의 양. 0 이면 깔끔한 배기음만 남는다.
 func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
-                  _ R: Rng, _ circular: Bool) -> [[Float]] {
+                  _ R: Rng, _ circular: Bool, _ noise: Double) -> [[Float]] {
     var phase = [Double](repeating: 0, count: n)
     if circular {
         let cyc = Double(n) * (rpm.at(0) / 120) / Synth.SR
@@ -60,27 +61,38 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
         shaped.append(y)
     }
 
-    // 흡기·배기 숨소리
-    let breath = filt(filt(noiseBuf(n, R), biquad(.lp, load ? 2200 : 1200), circular),
-                      biquad(.hp, 150), circular)
     let sig = rmsOf(shaped[0])
-    let breathAmt = (load ? 0.22 : 0.1) * sig / rmsOf(breath)
+    let zero = [Float](repeating: 0, count: n)
 
-    // 흡기 로어: 실제 차에서 크게 들리는 광대역 '우우웅'. rpm 이 오를수록 밝아진다.
-    let indRaw = noiseBuf(n, R)
-    let ind1 = filt(indRaw, biquad(.bp, 180 + rel * 700, 0.8), circular)
-    let ind2 = filt(indRaw, biquad(.bp, 900 + rel * 600, 0.7), circular)
-    var induction = [Float](repeating: 0, count: n)
-    let indAmt = (load ? 0.22 : 0.06) * sig / rmsOf(ind1)
-    for i in 0..<n {
-        induction[i] = Float((Double(ind1[i]) + 0.6 * Double(ind2[i])) * indAmt
-                             * (0.75 + 0.25 * Double(gate[i])))
+    // 배기음 외 소음들. noise = 0 이면 전부 생략한다.
+    var breath = zero
+    var breathAmt = 0.0
+    var induction = zero
+    var mech = zero
+    if noise > 0.001 {
+        // 흡기·배기 숨소리
+        breath = filt(filt(noiseBuf(n, R), biquad(.lp, load ? 2200 : 1200), circular),
+                      biquad(.hp, 150), circular)
+        breathAmt = (load ? 0.22 : 0.1) * noise * sig / rmsOf(breath)
+
+        // 흡기 로어: 광대역 '우우웅'. rpm 이 오를수록 밝아진다.
+        let indRaw = noiseBuf(n, R)
+        let ind1 = filt(indRaw, biquad(.bp, 180 + rel * 700, 0.8), circular)
+        let ind2 = filt(indRaw, biquad(.bp, 900 + rel * 600, 0.7), circular)
+        var ind = [Float](repeating: 0, count: n)
+        let indAmt = (load ? 0.22 : 0.06) * noise * sig / rmsOf(ind1)
+        for i in 0..<n {
+            ind[i] = Float((Double(ind1[i]) + 0.6 * Double(ind2[i])) * indAmt
+                           * (0.75 + 0.25 * Double(gate[i])))
+        }
+        induction = ind
+
+        // 밸브트레인 등 기계 소음 (저회전에서 더 또렷)
+        var m = filt(filt(noiseBuf(n, R), biquad(.hp, 3200), circular), biquad(.lp, 7000), circular)
+        let mechAmt = 0.06 * noise * (1 - 0.5 * rel) * sig / rmsOf(m)
+        for i in 0..<n { m[i] = Float(Double(m[i]) * mechAmt) }
+        mech = m
     }
-
-    // 밸브트레인 등 기계 소음 (저회전에서 더 또렷)
-    var mech = filt(filt(noiseBuf(n, R), biquad(.hp, 3200), circular), biquad(.lp, 7000), circular)
-    let mechAmt = 0.06 * (1 - 0.5 * rel) * sig / rmsOf(mech)
-    for i in 0..<n { mech[i] = Float(Double(mech[i]) * mechAmt) }
 
     // 터보/슈퍼차저 와인
     var whine = [Float](repeating: 0, count: n)
@@ -123,7 +135,8 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
     }
 
     let cutoff = (load ? E.mon : E.moff) * (0.85 + 0.5 * rel) * 1.6
-    let raspAmt = (load ? 0.55 : 0.18) * (0.6 + 0.6 * rel)
+    // 중고역 포화(rasp)는 배기 성격이지만 과하면 톱질 소리가 된다 → noise 와 함께 줄인다
+    let raspAmt = (load ? 0.55 : 0.18) * (0.6 + 0.6 * rel) * (0.4 + 0.6 * noise)
     var out = [L, Rr].map { x -> [Float] in
         // 배기 '거친 맛'(rasp): 중고역을 살짝 포화시켜 다시 섞음
         let hp = filt(filt(x, biquad(.hp, 900), circular), biquad(.lp, 4500), circular)
@@ -159,12 +172,12 @@ func rpmPoints(_ idle: Double, _ red: Double) -> [Double] {
 }
 
 /// rpm 고정 루프 (정수 사이클이 되도록 길이를 맞춰 이음매 제거)
-func makeLoop(_ E: EngineSpec, _ rpm: Double, _ load: Bool, _ R: Rng) -> [[Float]] {
+func makeLoop(_ E: EngineSpec, _ rpm: Double, _ load: Bool, _ R: Rng, _ noise: Double) -> [[Float]] {
     let fc = rpm / 120
     let cycles = max(1, Int((fc * Synth.loopSec).rounded()))
     let n = Int((Double(cycles) / fc * Synth.SR).rounded())
     let rpmEff = Double(cycles) / Double(n) * Synth.SR * 120
-    var st = renderEngine(E, RpmSource(rpmEff), n, load, R, true)
+    var st = renderEngine(E, RpmSource(rpmEff), n, load, R, true, noise)
     let level = (0.32 + 0.68 * min(rpm / E.red, 1)) * (load ? 1 : 0.55)
     for c in 0..<st.count {
         for i in 0..<n { st[c][i] = Float(Double(st[c][i]) * level) }
@@ -173,14 +186,14 @@ func makeLoop(_ E: EngineSpec, _ rpm: Double, _ load: Bool, _ R: Rng) -> [[Float
 }
 
 /// 업시프트: rpm 이 뚝 떨어지며 '컷' + 블로오프 히스
-func makeUpshift(_ E: EngineSpec, _ R: Rng) -> [[Float]] {
+func makeUpshift(_ E: EngineSpec, _ R: Rng, _ noise: Double) -> [[Float]] {
     let n = Int(0.55 * Synth.SR)
     let red = E.red
     var rpm = [Float](repeating: 0, count: n)
     for i in 0..<n {
         rpm[i] = Float(red * 0.82 - red * 0.25 * min(Double(i) / Synth.SR / 0.11, 1))
     }
-    var st = renderEngine(E, RpmSource(rpm), n, true, R, false)
+    var st = renderEngine(E, RpmSource(rpm), n, true, R, false, noise)
     var hiss: [Float]? = nil
     if E.bov != 0 {
         var h = filt(filt(noiseBuf(n, R), biquad(.hp, 1500), false), biquad(.lp, 6000), false)
@@ -210,7 +223,7 @@ func makeUpshift(_ E: EngineSpec, _ R: Rng) -> [[Float]] {
 }
 
 /// 다운시프트 블립: rpm 을 한 번 올렸다 내림
-func makeBlip(_ E: EngineSpec, _ R: Rng) -> [[Float]] {
+func makeBlip(_ E: EngineSpec, _ R: Rng, _ noise: Double) -> [[Float]] {
     let n = Int(0.65 * Synth.SR)
     let red = E.red, lo = red * 0.35, hi = red * 0.7
     var rpm = [Float](repeating: 0, count: n)
@@ -220,7 +233,7 @@ func makeBlip(_ E: EngineSpec, _ R: Rng) -> [[Float]] {
             ? lo + (hi - lo) * pow(t / 0.14, 0.6)
             : hi - (hi - lo) * 0.55 * min((t - 0.14) / 0.5, 1))
     }
-    var st = renderEngine(E, RpmSource(rpm), n, true, R, false)
+    var st = renderEngine(E, RpmSource(rpm), n, true, R, false, noise)
     for c in 0..<st.count {
         for i in 0..<n {
             let t = Double(i) / Synth.SR
@@ -260,7 +273,7 @@ func makePop(res0: Double, _ R: Rng, _ dur: Double) -> [[Float]] {
 ///
 /// 레이어마다 난수를 따로 주기 때문에 코어를 나눠 동시에 만들 수 있다.
 /// (순차로 만들면 시동 버튼을 누른 뒤 몇 초를 기다려야 한다)
-func buildPack(_ E: EngineSpec) -> EnginePack {
+func buildPack(_ E: EngineSpec, noise: Double) -> EnginePack {
     var seed: Int32 = 0
     for ch in E.id.unicodeScalars { seed = seed &* 31 &+ Int32(bitPattern: ch.value) }
 
@@ -275,7 +288,7 @@ func buildPack(_ E: EngineSpec) -> EnginePack {
                 let i = k / 2
                 let load = (k % 2 == 0)
                 let r = Rng(seed: seed &+ Int32(truncatingIfNeeded: k &* 7919))
-                let st = makeLoop(E, points[i], load, r)
+                let st = makeLoop(E, points[i], load, r, noise)
                 if load { onBuf[i] = st } else { offBuf[i] = st }
             }
         }
@@ -290,8 +303,8 @@ func buildPack(_ E: EngineSpec) -> EnginePack {
     }
 
     let shiftRng = Rng(seed: seed &+ 104_729)
-    let up = makeShot(makeUpshift(E, shiftRng), owned: &owned)
-    let down = makeShot(makeBlip(E, shiftRng), owned: &owned)
+    let up = makeShot(makeUpshift(E, shiftRng, noise), owned: &owned)
+    let down = makeShot(makeBlip(E, shiftRng, noise), owned: &owned)
     let popRng = Rng(seed: seed &+ 15_485_863)
     let pops = [0.06, 0.09, 0.075, 0.12].map { d in
         makeShot(makePop(res0: E.res[0], popRng, d), owned: &owned)

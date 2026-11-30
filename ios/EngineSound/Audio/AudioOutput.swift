@@ -22,6 +22,9 @@ final class AudioOutput {
     private let reverb = AVAudioUnitReverb()
     private var limiter: AVAudioUnitEffect?
 
+    /// 공간감(리버브) 0~1. 그래프를 새로 만들 때도 유지된다.
+    private var reverbMix: Double = 0.35
+
     /// 현재 그래프가 돌고 있는 출력 샘플레이트
     private(set) var sampleRate: Double = 44100
 
@@ -111,7 +114,7 @@ final class AudioOutput {
         }
 
         reverb.loadFactoryPreset(.smallRoom)
-        reverb.wetDryMix = 14
+        reverb.wetDryMix = Float(min(max(reverbMix, 0), 1) * 45)
 
         var desc = AudioComponentDescription()
         desc.componentType = kAudioUnitType_Effect
@@ -187,6 +190,12 @@ final class AudioOutput {
         proc.volume = volume
     }
 
+    /// 공간감. 0 이면 완전히 드라이(마른 소리).
+    func applyReverb(_ amount: Double) {
+        reverbMix = min(max(amount, 0), 1)
+        reverb.wetDryMix = Float(reverbMix * 45)
+    }
+
     // MARK: - 팩
 
     private func cache(_ key: String, _ pack: EnginePack) {
@@ -201,18 +210,21 @@ final class AudioOutput {
     }
 
     /// 내장 엔진 팩 (캐시). 완료 콜백은 메인 스레드.
-    func loadEnginePack(_ spec: EngineSpec, done: @escaping (EnginePack?, String?) -> Void) {
-        if let p = packCache[spec.id] {
-            cache(spec.id, p)
+    func loadEnginePack(_ spec: EngineSpec, noise: Double,
+                        done: @escaping (EnginePack?, String?) -> Void) {
+        // 노이즈 양이 바뀌면 사운드를 다시 만들어야 하므로 캐시 키에 포함
+        let key = "\(spec.id):n\(Int((noise * 100).rounded()))"
+        if let p = packCache[key] {
+            cache(key, p)
             done(p, nil)
             return
         }
         buildQueue.async { [weak self] in
             Synth.setSampleRate(Synth.packRate)
-            let pack = buildPack(spec)
+            let pack = buildPack(spec, noise: noise)
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.cache(spec.id, pack)
+                self.cache(key, pack)
                 done(pack, nil)
             }
         }
