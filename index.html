@@ -49,7 +49,7 @@
 </style>
 </head>
 <body>
-  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v4</span></h1><span id="status">대기</span></div>
+  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v5</span></h1><span id="status">대기</span></div>
   <canvas id="gauge"></canvas>
   <div id="engName"></div>
   <div id="engDesc"></div>
@@ -69,6 +69,18 @@
     <div class="lbl">팝·크래클 양</div><input id="pops" type="range" min="0" max="3" step="0.1">
     <div class="lbl">변속 성향</div>
     <div class="seg"><button>컴포트</button><button>노멀</button><button>스포츠</button></div>
+    <div class="lbl">출력 방식 (차에서 끊기면 바꿔 보세요)</div>
+    <select id="outMode" class="txt">
+      <option value="fast">① 저지연 (기본)</option>
+      <option value="media">② 미디어 경로 (카플레이·블루투스 호환)</option>
+      <option value="stable">③ 안정 (버퍼 크게)</option>
+    </select>
+    <div class="lbl">샘플레이트</div>
+    <select id="rate" class="txt">
+      <option value="0">자동</option>
+      <option value="48000">48 kHz</option>
+      <option value="44100">44.1 kHz</option>
+    </select>
     <label class="sw"><span>가상 페달 모드 <span class="sub">(주차 상태 테스트용)</span></span><input id="virtual" type="checkbox"></label>
   </div>
 
@@ -76,6 +88,8 @@
   <div class="box help">
     · 폰을 CarPlay / Android Auto / 블루투스로 차에 연결하면 소리가 차 스피커로 나옵니다.<br>
     · 주행 중에는 <b>이 화면을 켜 둔 채</b> 거치대에 두세요. 다른 앱으로 넘어가거나 화면이 꺼지면 속도 반영이 멈춥니다.<br>
+    · 시동을 걸 때 '동작 및 방향' 접근을 허용하면 가속도센서로 반응이 즉각적이 됩니다. 출발·정지를 몇 번 하면 자동으로 학습돼요(진단 표시 '센서 사용 중').<br>
+    · 폰은 거치대에 고정해 두세요. 움직이면 다시 학습합니다.<br>
     · 처음엔 주차 상태에서 '가상 페달 모드'로 소리와 볼륨을 맞춘 뒤 주행하세요.<br>
     · 내 사운드: 일정한 rpm으로 녹음한 엔진 소리(1~5초)를 올리고 '녹음된 rpm'을 맞추면 그 소리로 재생됩니다.<br>
     · 아이폰은 무음 스위치가 켜져 있어도 재생되지만, 안 들리면 무음 스위치를 꺼 보세요.
@@ -89,7 +103,7 @@ class EngineProc extends AudioWorkletProcessor {
     this.pack = null;
     this.voices = [];
     this.ctl = { virtual: false, pedal: 0, shiftMode: 1, pops: 1 };
-    this.g0 = 0; this.g1 = 0; this.gt = 0; this.gint = 1; this.aEst = 0; this.lastMeas = null;
+    this.g0 = 0; this.g1 = 0; this.gt = 0; this.gint = 1; this.aEst = 0; this.lastMeas = null; this.imuA = 0; this.imuOn = false; this.imuAge = 9;
     this.uiT = 0;
     this.port.onmessage = (e) => this.msg(e.data);
   }
@@ -106,6 +120,7 @@ class EngineProc extends AudioWorkletProcessor {
       this.g0 = this.gpsAt(); this.g1 = m.v; this.gt = 0; this.gint = m.interval;
     }
     else if (m.type === 'ctl') Object.assign(this.ctl, m.ctl);
+    else if (m.type === 'imu') { this.imuA = m.a; this.imuOn = m.ok; this.imuAge = 0; }
   }
   gpsAt() { return this.g0 + (this.g1 - this.g0) * Math.min(this.gt / this.gint, 1); }
   setPack(m) {
@@ -137,15 +152,26 @@ class EngineProc extends AudioWorkletProcessor {
       this.vv = Math.min(Math.max(this.vv + a * dt, 0), vmax);
       target = this.vv; tau = 0.05; thrTau = 0.15;
     } else {
-      this.gt += dt;
-      target = this.gpsAt(); tau = 0.15; thrTau = 0.6;
+      this.gt += dt; this.imuAge += dt;
+      // 마지막 GPS값 + 추정 가속도 × 경과시간 → GPS 지연을 앞당겨 보정
+      target = Math.max(0, this.g1 + this.aEst * Math.min(this.gt, 1.5));
+      tau = 0.25; thrTau = 0.6;
       this.vv = m.v;
     }
+    const useImu = !c.virtual && this.imuOn && this.imuAge < 0.5;
     m.time += dt;
     const prev = m.v;
-    m.v += (target - m.v) * lp(tau);
+    if (useImu) {
+      // 가속도센서로 즉시 반응 + GPS로 천천히 보정
+      m.v = Math.max(0, m.v + this.imuA * dt);
+      m.v += (target - m.v) * lp(1.2);
+    } else m.v += (target - m.v) * lp(tau);
     m.accel += ((m.v - prev) / dt - m.accel) * lp(0.3);
-    if (c.virtual) {
+    if (useImu) {
+      const a = Math.abs(this.imuA) < 0.15 ? 0 : this.imuA;
+      m.thr += (Math.min(Math.max(a / 2.5, 0), 1) - m.thr) * lp(0.12);
+      if (a < -0.6) m.over = true; else if (a > -0.2) m.over = false;
+    } else if (c.virtual) {
       m.thr += (Math.min(Math.max(m.accel / 3, 0), 1) - m.thr) * lp(thrTau);
       m.over = m.accel < -0.4;
     } else {
@@ -155,7 +181,7 @@ class EngineProc extends AudioWorkletProcessor {
     }
     // 변속
     if (m.v < 1.5) m.gear = 1;
-    else if (m.time - m.lastShift >= (c.virtual ? 0.5 : 1.2)) {
+    else if (m.time - m.lastShift >= (c.virtual || useImu ? 0.5 : 1.2)) {
       const k = Math.min(Math.max(c.shiftMode, 0), 2), red = s.red;
       const upL = [0.33, 0.40, 0.55][k], upH = [0.72, 0.92, 0.97][k], dn = [0.20, 0.25, 0.33][k];
       const upAt = red * (upL + (upH - upL) * m.thr), r = this.raw(m.gear);
@@ -212,7 +238,7 @@ class EngineProc extends AudioWorkletProcessor {
     this.blocks = (this.blocks || 0) + 1;
     this.step(dt);
     const target = m.over ? 0 : 0.3 + 0.7 * m.thr;
-    this.load += (target - this.load) * (1 - Math.exp(-dt / (this.ctl.virtual ? 0.1 : 0.35)));
+    this.load += (target - this.load) * (1 - Math.exp(-dt / (this.ctl.virtual || (this.imuOn && this.imuAge < 0.5) ? 0.08 : 0.35)));
     this.cut = Math.max(0, this.cut - dt / 0.15);
     this.mixLayers(p.on, m.rpm, this.load * (1 - this.cut), oL, oR, N);
     if (p.custom) {
@@ -571,13 +597,55 @@ const ENGINES = [
 ];
 
 
+// ===== 가속도센서 + GPS 융합 (지연 최소화) =====
+// 폰이 거치대에서 어느 방향으로 꽂혀 있든, GPS로 잰 가속도와 비교해 '앞뒤 방향'을 자동 학습(RLS)
+const imu = {
+  enabled: false, ok: false, f: [0, 0, 0], sum: [0, 0, 0], n: 0,
+  w: [0, 0, 0], P: [[10, 0, 0], [0, 10, 0], [0, 0, 10]],
+  nExc: 0, bad: 0, e2: 1, vy: 1, lastSend: 0, lastEvt: 0, prevV: null, prevT: 0,
+  est() { return this.w[0] * this.f[0] + this.w[1] * this.f[1] + this.w[2] * this.f[2]; },
+  onMotion(a, dtSec) {
+    if (!a || a.x === null || a.x === undefined) return;
+    const k = 1 - Math.exp(-dtSec / 0.12);            // 진동 제거 (약 1.3Hz 저역)
+    this.f[0] += (a.x - this.f[0]) * k; this.f[1] += (a.y - this.f[1]) * k; this.f[2] += (a.z - this.f[2]) * k;
+    this.sum[0] += this.f[0]; this.sum[1] += this.f[1]; this.sum[2] += this.f[2]; this.n++;
+    this.lastEvt = performance.now();
+  },
+  // GPS 측정이 들어올 때마다 호출: 이번 구간 평균 센서값 ↔ GPS 가속도로 학습
+  onGps(v, tSec) {
+    if (this.prevV !== null && this.n > 5) {
+      const dt = tSec - this.prevT;
+      if (dt > 0.4 && dt < 3) {
+        const y = (v - this.prevV) / dt;
+        const x = this.sum.map((s) => s / this.n);
+        const lam = 0.985, P = this.P;
+        const Px = [0, 1, 2].map((i) => P[i][0] * x[0] + P[i][1] * x[1] + P[i][2] * x[2]);
+        const den = lam + x[0] * Px[0] + x[1] * Px[1] + x[2] * Px[2];
+        const kk = Px.map((p) => p / den);
+        const err = y - (this.w[0] * x[0] + this.w[1] * x[1] + this.w[2] * x[2]);
+        for (let i = 0; i < 3; i++) this.w[i] += kk[i] * err;
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) P[i][j] = (P[i][j] - kk[i] * Px[j]) / lam;
+        this.e2 = this.e2 * 0.85 + err * err * 0.15;
+        this.vy = this.vy * 0.95 + y * y * 0.05;
+        if (Math.abs(y) > 0.4) this.nExc++;
+        // 한 번 학습되면 유지, 연속으로 크게 틀릴 때만 재학습 (폰을 옮긴 경우)
+        if (!this.ok) { if (this.nExc >= 4 && this.e2 < 0.5 * Math.max(this.vy, 0.2)) { this.ok = true; this.bad = 0; } }
+        else if (err * err > 4 * Math.max(this.vy, 0.5)) { if (++this.bad >= 4) { this.ok = false; this.nExc = 0; } }
+        else this.bad = 0;
+      }
+    }
+    this.prevV = v; this.prevT = tSec;
+    this.sum = [0, 0, 0]; this.n = 0;
+  },
+};
+
 // ===== 저장/설정 =====
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
 const S = Object.assign(
-  { engine: 'v8_cross', volume: 0.85, tone: 0.6, bass: 0.5, pops: 1, shift: 1, virtual: false },
+  { engine: 'v8_cross', volume: 0.85, tone: 0.6, bass: 0.5, pops: 1, shift: 1, virtual: false, outMode: 'fast', rate: 0 },
   store.get('es_settings', {})
 );
 const saveS = () => store.set('es_settings', S);
@@ -611,13 +679,16 @@ const idb = {
 };
 
 // ===== 오디오 =====
-let ctx = null, chain = null, silentEl = null, engNode = null, audioReady = null;
+let ctx = null, chain = null, silentEl = null, mediaEl = null, engNode = null, audioReady = null;
 const eng = { rpm: 0, gear: 1, v: 0, thr: 0 };   // 오디오 스레드가 보내 주는 상태
 function ensureAudio() {
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
     const AC = window.AudioContext || window.webkitAudioContext;
-    try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { ctx = new AC(); }
+    // 출력 방식: fast=최저 지연, stable=큰 버퍼, media=미디어 재생 경로(블루투스/카플레이 호환용)
+    const opts = { latencyHint: S.outMode === 'stable' ? 'playback' : 'interactive' };
+    if (S.rate) opts.sampleRate = S.rate;
+    try { ctx = new AC(opts); } catch (e) { try { ctx = new AC({ latencyHint: opts.latencyHint }); } catch (e2) { ctx = new AC(); } }
     setSampleRate(ctx.sampleRate);
     const bus = ctx.createGain();
     const tone = ctx.createBiquadFilter(); tone.type = 'lowpass';
@@ -631,7 +702,14 @@ function ensureAudio() {
     bus.connect(tone).connect(bass);
     bass.connect(vol);
     bass.connect(verb).connect(wet).connect(vol);
-    vol.connect(comp).connect(ctx.destination);
+    vol.connect(comp);
+    if (S.outMode === 'media' && ctx.createMediaStreamDestination) {
+      const dest = ctx.createMediaStreamDestination();
+      comp.connect(dest);
+      mediaEl = new Audio();
+      mediaEl.setAttribute('playsinline', '');
+      mediaEl.srcObject = dest.stream;
+    } else comp.connect(ctx.destination);
     chain = { bus, tone, bass, vol };
     applyChain();
     if (!navigator.audioSession) {
@@ -649,6 +727,7 @@ function ensureAudio() {
   }
   if (ctx.state !== 'running') ctx.resume();
   if (silentEl) silentEl.play().catch(() => { });
+  if (mediaEl) mediaEl.play().catch(() => { });
   return audioReady;
 }
 function sendCtl() { if (engNode) engNode.port.postMessage({ type: 'ctl', ctl: { virtual: S.virtual, pedal, shiftMode: S.shift, pops: S.pops } }); }
@@ -783,12 +862,35 @@ function startGPS() {
       gps.sent = Math.max(0, v);
       // 다음 GPS 값이 올 때까지 오디오 스레드가 직선으로 이어 줌
       if (engNode) engNode.port.postMessage({ type: 'gps', v: gps.sent, interval: iv / 1000 });
+      imu.onGps(gps.sent, now / 1000);
       gps.last = now; gps.error = ''; gps.iv = iv;
     }
   }, (e) => { gps.error = e.code === 1 ? '위치 권한 거부됨' : 'GPS 오류'; },
   { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
 }
 function stopGPS() { if (gps.watch !== null) { navigator.geolocation.clearWatch(gps.watch); gps.watch = null; } }
+
+// ===== 가속도센서 =====
+let motionOn = false;
+function enableMotion() {
+  if (motionOn) return;
+  const attach = () => {
+    motionOn = true;
+    window.addEventListener('devicemotion', (e) => {
+      let iv = e.interval || 0.016; if (iv > 1) iv /= 1000;   // iOS는 초, 일부 브라우저는 ms 단위
+      imu.onMotion(e.acceleration, iv);
+      const now = performance.now();
+      if (engNode && running && !S.virtual && now - imu.lastSend > 33) {
+        imu.lastSend = now;
+        engNode.port.postMessage({ type: 'imu', a: imu.est(), ok: imu.ok });
+      }
+    });
+  };
+  const DME = window.DeviceMotionEvent;
+  if (DME && typeof DME.requestPermission === 'function') {
+    DME.requestPermission().then((r) => { if (r === 'granted') attach(); }).catch(() => { });
+  } else if (DME) attach();
+}
 
 // ===== 실행 =====
 let running = false, curPack = null, pedal = 0, wakeLock = null;
@@ -812,7 +914,8 @@ function resetAudio() {
   // 차량 연결(CarPlay 등) 후 출력 장치가 바뀌면 오디오를 새로 만들어야 끊김이 없음
   // (iOS는 터치 직후에만 오디오를 켤 수 있어서 기다리지 않고 바로 교체)
   if (ctx) { const old = ctx; old.close().catch(() => { }); }
-  ctx = null; chain = null; engNode = null; audioReady = null;
+  if (mediaEl) { mediaEl.pause(); mediaEl.srcObject = null; }
+  ctx = null; chain = null; engNode = null; audioReady = null; mediaEl = null;
 }
 let lastRate = 0;
 async function startEngine() {
@@ -893,6 +996,7 @@ function slider(label, min, max, step, val, onSet) {
   inp.addEventListener('change', () => { onSet(Number(inp.value)); render(); });
   return el('div', {}, lab, inp);
 }
+function ensureAudioRestart() { if (running) { running = false; startEngine(); } }
 async function restartIfRunning() { if (running) { running = false; await startEngine(); } }
 
 async function onUpload(ev) {
@@ -976,7 +1080,8 @@ function drawGauge(ts) {
 
   const dg = $('#diag');
   if (ctx) dg.textContent = `${(ctx.sampleRate / 1000).toFixed(1)}kHz · 출력지연 ${Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000)}ms · ${ctx.state}`
-    + (running && !S.virtual ? ` · ${gps.src || 'GPS'} ${gps.iv ? (gps.iv / 1000).toFixed(1) + '초' : '-'} ±${Math.round(gps.acc)}m` : '');
+    + (running && !S.virtual ? ` · ${gps.src || 'GPS'} ${gps.iv ? (gps.iv / 1000).toFixed(1) + '초' : '-'} ±${Math.round(gps.acc)}m`
+      + ` · 센서 ${!motionOn ? '꺼짐' : imu.ok ? '사용 중' : `학습 ${Math.min(imu.nExc, 4)}/4`}` : '');
   const st = $('#status');
   st.textContent = !running ? '대기' : S.virtual ? '가상 페달' : gps.error ? gps.error
     : performance.now() - gps.last < 3000 ? 'GPS 수신 중' : 'GPS 찾는 중…';
@@ -992,7 +1097,11 @@ function bindPedal(id, val) {
 }
 
 function init() {
-  $('#startBtn').addEventListener('click', () => (running ? stopEngine() : startEngine()));
+  $('#startBtn').addEventListener('click', () => { if (running) stopEngine(); else { enableMotion(); startEngine(); } });
+  const om = $('#outMode'); om.value = S.outMode;
+  om.addEventListener('change', () => { S.outMode = om.value; saveS(); ensureAudioRestart(); });
+  const rt = $('#rate'); rt.value = String(S.rate);
+  rt.addEventListener('change', () => { S.rate = Number(rt.value); saveS(); ensureAudioRestart(); });
   bindPedal('#gas', 1); bindPedal('#brake', -1);
   const bindRange = (id, key, fn) => {
     const i = $(id); i.value = S[key];
