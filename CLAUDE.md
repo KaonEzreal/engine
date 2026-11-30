@@ -57,3 +57,25 @@ claude.ai 채팅에서 진행하던 작업을 이어받는다. 끝까지 읽고 
 - 출발 클러치 슬립: 1단·6 m/s 미만에서 idle + 스로틀×레드존×0.35 로 서서히 수렴
 - GPS: 0.8 m/s 미만 = 0, 측정 간 변화 5 m/s² 초과 제한, 예측 = 마지막 값 + 추정가속도 × 경과시간(최대 1.5s)
 - 센서 융합: 속도 += 센서가속도·dt, GPS 예측값으로 1.2s 시정수 보정. 학습 완료 = 유의미한 가감속 4회 + 오차 < 분산의 50%
+
+## 현재 상태 (2026-11-30)
+네이티브 iOS 앱과 IPA 빌드까지 완료. 빌드는 성공했으나 **실기기 동작은 아직 검증 안 됨**(Mac·기기 없음).
+
+- `ios/` : SwiftUI + AVAudioEngine 앱
+  - `Audio/Synth.swift`, `SynthRender.swift`, `Engines.swift` : `web/src/synth.js` 이식(난수·연산 순서 동일)
+  - `Audio/EngineProcessor.swift` : `web/src/worklet.js` 이식. AVAudioSourceNode 렌더 콜백에서 직접 믹스
+    (할당·락 없음. 팩 교체는 `active=false` 로 내린 뒤, 센서/GPS 값은 단일 슬롯+플래그로 전달)
+  - `Audio/AudioOutput.swift` : 세션(.playback, mixWithOthers 선택) + 그래프
+    (EQ 저역=톤 / 로우셸프 140Hz=저음 → 리버브 smallRoom wet18 → PeakLimiter → 믹서)
+  - `Sensors/MotionIMU.swift` : `web/src/imu.js` 이식. CoreMotion userAcceleration(G) × 9.80665
+  - `Sensors/LocationSpeed.swift` : GPS 필터(0.8 m/s 하한, 5 m/s² 제한, 위치차 보조) 동일
+  - `Audio/NowPlaying.swift` : MPNowPlayingInfoCenter + 리모트(재생/정지, 이전·다음 = 엔진 변경)
+  - entitlement 파일 없음(무료 계정 서명 가능). CarPlay entitlement 미사용
+- `ios/project.yml` : XcodeGen 스펙(러너에서 생성). 번들 ID `com.kaonezreal.enginesound`, 최소 iOS 16.0
+- `.github/workflows/ios.yml` : macos-15 + xcodegen + 서명 없는 Release 빌드 → `EngineSound.ipa`
+  → Artifact + Release(`build-<run_number>`, latest). 첫 성공: build-2 (IPA 약 197KB)
+- 웹앱과 다른 점(의도적): 리버브는 생성 IR 대신 `.smallRoom` 프리셋, 컴프레서 대신 PeakLimiter
+
+### 다음에 할 일
+- 실기기 테스트 후 조정: 무선 CarPlay 끊김 여부, 저지연/안정 버퍼 선택, 볼륨·톤 기본값
+- 끊김이 남으면 `setPreferredIOBufferDuration` 값과 `.mixWithOthers` 조합부터 확인
