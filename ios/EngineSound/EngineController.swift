@@ -97,6 +97,9 @@ final class EngineController: ObservableObject {
         settings.$useTransmission.dropFirst().sink { [weak self] v in
             self?.audio.proc.useTransmission = v
         }.store(in: &bag)
+        settings.$gearFeel.dropFirst().sink { [weak self] v in
+            self?.audio.proc.gearFeel = v
+        }.store(in: &bag)
         settings.$virtualPedal.dropFirst().sink { [weak self] v in
             guard let self = self else { return }
             self.audio.proc.virtualMode = v
@@ -287,6 +290,7 @@ final class EngineController: ObservableObject {
         p.pedal = pedal
         p.shiftMode = settings.shift
         p.useTransmission = settings.useTransmission
+        p.gearFeel = settings.gearFeel
         p.popsAmt = settings.pops
     }
 

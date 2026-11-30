@@ -157,6 +157,9 @@ struct ContentView: View {
             slider("톤 (높을수록 밝게)", $s.tone, 0, 1)
             slider("저음", $s.bass, 0, 1)
             slider("공간감 (리버브)", $s.reverb, 0, 1)
+            if !s.useTransmission {
+                slider("속도당 회전수 (낮추면 저음)", $s.gearFeel, 0.5, 2.0)
+            }
             slider("팝 · 크래클 양", $s.pops, 0, 2)
             sliderCommit("배기음 외 소음 (흡기·기계음) — 0 이 가장 깔끔",
                          $s.noise, 0, 1) { c.reloadPack() }

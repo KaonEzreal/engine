@@ -19,6 +19,8 @@ final class Settings: ObservableObject {
     @Published var noise: Double { didSet { d.set(noise, forKey: "noise") } }
     /// 공간감(리버브) 양 0~1
     @Published var reverb: Double { didSet { d.set(reverb, forKey: "reverb") } }
+    /// 속도당 회전수(기어비 느낌) 0.5~2.0. 낮추면 같은 속도에서 더 낮은 rpm = 더 저음.
+    @Published var gearFeel: Double { didSet { d.set(gearFeel, forKey: "gearFeel") } }
     /// 가상 변속기(업/다운시프트) 사용. 끄면 rpm 이 가속·감속에 직접 따라간다.
     @Published var useTransmission: Bool { didSet { d.set(useTransmission, forKey: "useTransmission") } }
     /// 가상 페달 모드 (주차 테스트용)
@@ -34,10 +36,11 @@ final class Settings: ObservableObject {
         d.register(defaults: [
             "engine": "v8_cross",
             "volume": 0.85,
-            "tone": 0.6,
-            "bass": 0.62,
+            "tone": 0.45,
+            "bass": 0.72,
             "pops": 1.0,
             "shift": 1,
+            "gearFeel": 1.0,
             "noise": 0.0,
             "reverb": 0.35,
             "useTransmission": false,
@@ -52,6 +55,7 @@ final class Settings: ObservableObject {
         bass = d.double(forKey: "bass")
         pops = d.double(forKey: "pops")
         shift = d.integer(forKey: "shift")
+        gearFeel = d.double(forKey: "gearFeel")
         noise = d.double(forKey: "noise")
         reverb = d.double(forKey: "reverb")
         useTransmission = d.bool(forKey: "useTransmission")

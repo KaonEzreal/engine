@@ -37,7 +37,8 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
                 p = ((p % n) + n) % n
             }
             let interval = 120 / max(rpm.at(i), 300) / Double(ncyl)
-            let width = min(interval * 0.32, 0.0042) * (load ? 0.85 : 1.15)
+            // 펄스가 좁으면 고음이 강해진다 → 넓고 부드럽게 (저음 위주)
+            let width = min(interval * 0.38, 0.0060) * (load ? 0.85 : 1.15)
             let a = c.gain * ampL * (1 + jitter * R.n())
             addPulse(&banks[b], p, width, a, circular)
             addPulse(&gate, p, width * 2, 1, circular)
@@ -56,8 +57,9 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
     for b in 0..<nb {
         var y = pipe(banks[b], E.res[b] * 0.55, load ? tauG : tauG + 0.06, 0.28, circular)
         let body = filt(y, biquad(.bp, E.res[b], 1.4), circular)
+        // 2차 공명(고음 쪽)은 소량만 — 많으면 날카로워진다
         let body2 = filt(y, biquad(.bp, E.res[b] * 2.1, 1.1), circular)
-        for i in 0..<n { y[i] = y[i] + 0.8 * body[i] + 0.35 * body2[i] }
+        for i in 0..<n { y[i] = y[i] + 0.95 * body[i] + 0.12 * body2[i] }
         shaped.append(y)
     }
 
@@ -134,7 +136,8 @@ func renderEngine(_ E: EngineSpec, _ rpm: RpmSource, _ n: Int, _ load: Bool,
         Rr[i] = Float(b * 0.8 + a * 0.35 + common)
     }
 
-    let cutoff = (load ? E.mon : E.moff) * (0.85 + 0.5 * rel) * 1.6
+    // 머플러: 웹앱의 1.6배는 너무 밝았다 → 1.15배로 낮춰 둔탁하게
+    let cutoff = (load ? E.mon : E.moff) * (0.85 + 0.5 * rel) * 1.15
     // 중고역 포화(rasp)는 배기 성격이지만 과하면 톱질 소리가 된다 → noise 와 함께 줄인다
     let raspAmt = (load ? 0.55 : 0.18) * (0.6 + 0.6 * rel) * (0.4 + 0.6 * noise)
     var out = [L, Rr].map { x -> [Float] in
