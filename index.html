@@ -49,10 +49,11 @@
 </style>
 </head>
 <body>
-  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v3</span></h1><span id="status">대기</span></div>
+  <div class="head"><h1>ENGINE SOUND <span style="font-size:12px;color:#8a8f98">v4</span></h1><span id="status">대기</span></div>
   <canvas id="gauge"></canvas>
   <div id="engName"></div>
   <div id="engDesc"></div>
+  <div id="diag" style="text-align:center;font-size:11px;color:#5a5f68;margin-top:4px"></div>
   <button id="startBtn">▶  시동 걸기</button>
   <div id="pedals" style="display:none"><button id="brake">브레이크</button><button id="gas">액셀 (누르고 있기)</button></div>
 
@@ -88,14 +89,22 @@ class EngineProc extends AudioWorkletProcessor {
     this.pack = null;
     this.voices = [];
     this.ctl = { virtual: false, pedal: 0, shiftMode: 1, pops: 1 };
-    this.g0 = 0; this.g1 = 0; this.gt = 0; this.gint = 1;
+    this.g0 = 0; this.g1 = 0; this.gt = 0; this.gint = 1; this.aEst = 0; this.lastMeas = null;
     this.uiT = 0;
     this.port.onmessage = (e) => this.msg(e.data);
   }
   msg(m) {
     if (m.type === 'pack') this.setPack(m);
     else if (m.type === 'stop') { this.pack = null; this.voices = []; }
-    else if (m.type === 'gps') { this.g0 = this.gpsAt(); this.g1 = m.v; this.gt = 0; this.gint = m.interval; }
+    else if (m.type === 'gps') {
+      // GPS로 측정한 가속도 (두 측정값 차이) → 지수평균 + 데드존: 정속 주행 중 GPS 잡음에 흔들리지 않게
+      if (this.lastMeas !== null) {
+        const a = (m.v - this.lastMeas) / Math.max(m.interval, 0.3);
+        this.aEst = this.aEst * 0.55 + a * 0.45;
+      }
+      this.lastMeas = m.v;
+      this.g0 = this.gpsAt(); this.g1 = m.v; this.gt = 0; this.gint = m.interval;
+    }
     else if (m.type === 'ctl') Object.assign(this.ctl, m.ctl);
   }
   gpsAt() { return this.g0 + (this.g1 - this.g0) * Math.min(this.gt / this.gint, 1); }
@@ -129,18 +138,24 @@ class EngineProc extends AudioWorkletProcessor {
       target = this.vv; tau = 0.05; thrTau = 0.15;
     } else {
       this.gt += dt;
-      target = this.gpsAt(); tau = 0.15; thrTau = 0.45;
+      target = this.gpsAt(); tau = 0.15; thrTau = 0.6;
       this.vv = m.v;
     }
     m.time += dt;
     const prev = m.v;
     m.v += (target - m.v) * lp(tau);
     m.accel += ((m.v - prev) / dt - m.accel) * lp(0.3);
-    m.thr += (Math.min(Math.max(m.accel / 3, 0), 1) - m.thr) * lp(thrTau);
-    m.over = m.accel < -0.4;
+    if (c.virtual) {
+      m.thr += (Math.min(Math.max(m.accel / 3, 0), 1) - m.thr) * lp(thrTau);
+      m.over = m.accel < -0.4;
+    } else {
+      const a = Math.abs(this.aEst) < 0.25 ? 0 : this.aEst;
+      m.thr += (Math.min(Math.max(a / 2.5, 0), 1) - m.thr) * lp(thrTau);
+      if (a < -0.7) m.over = true; else if (a > -0.25) m.over = false;   // 히스테리시스
+    }
     // 변속
     if (m.v < 1.5) m.gear = 1;
-    else if (m.time - m.lastShift >= 0.5) {
+    else if (m.time - m.lastShift >= (c.virtual ? 0.5 : 1.2)) {
       const k = Math.min(Math.max(c.shiftMode, 0), 2), red = s.red;
       const upL = [0.33, 0.40, 0.55][k], upH = [0.72, 0.92, 0.97][k], dn = [0.20, 0.25, 0.33][k];
       const upAt = red * (upL + (upH - upL) * m.thr), r = this.raw(m.gear);
@@ -194,9 +209,10 @@ class EngineProc extends AudioWorkletProcessor {
     const out = outputs[0], oL = out[0], oR = out[1] || out[0], N = oL.length;
     if (!this.pack) return true;
     const dt = N / sampleRate, m = this.sim, p = this.pack;
+    this.blocks = (this.blocks || 0) + 1;
     this.step(dt);
     const target = m.over ? 0 : 0.3 + 0.7 * m.thr;
-    this.load += (target - this.load) * (1 - Math.exp(-dt / 0.1));
+    this.load += (target - this.load) * (1 - Math.exp(-dt / (this.ctl.virtual ? 0.1 : 0.35)));
     this.cut = Math.max(0, this.cut - dt / 0.15);
     this.mixLayers(p.on, m.rpm, this.load * (1 - this.cut), oL, oR, N);
     if (p.custom) {
@@ -228,7 +244,7 @@ class EngineProc extends AudioWorkletProcessor {
     this.uiT += dt;
     if (this.uiT > 0.05) {
       this.uiT = 0;
-      this.port.postMessage({ rpm: m.rpm, gear: m.gear, v: m.v, thr: m.thr });
+      this.port.postMessage({ rpm: m.rpm, gear: m.gear, v: m.v, thr: m.thr, over: m.over, blocks: this.blocks });
     }
     return true;
   }
@@ -736,7 +752,7 @@ function makeLoopable(ab) {
 }
 
 // ===== 속도 (GPS) =====
-const gps = { last: 0, prev: null, watch: null, error: '', sent: 0 };
+const gps = { last: 0, prev: null, watch: null, error: '', sent: 0, iv: 0, acc: 0, src: '' };
 function haversine(a, b) {
   const R = 6371000, r = Math.PI / 180;
   const dLat = (b.latitude - a.latitude) * r, dLon = (b.longitude - a.longitude) * r;
@@ -747,21 +763,27 @@ function startGPS() {
   if (gps.watch !== null || !navigator.geolocation) return;
   gps.watch = navigator.geolocation.watchPosition((p) => {
     let v = p.coords.speed;
-    if ((v === null || isNaN(v)) && gps.prev) {
-      const dt = (p.timestamp - gps.prev.timestamp) / 1000;
-      if (dt > 0.3) v = haversine(gps.prev.coords, p.coords) / dt;
+    gps.acc = p.coords.accuracy || 0;
+    gps.src = 'GPS';
+    if (v === null || isNaN(v) || v < 0) {
+      v = null;
+      // 속도값이 없을 때만 위치 차이로 계산 (정확도 나쁜 값은 버림)
+      if (gps.prev && p.coords.accuracy < 25) {
+        const dt = (p.timestamp - gps.prev.timestamp) / 1000;
+        if (dt > 0.5) { v = haversine(gps.prev.coords, p.coords) / dt; gps.src = '위치계산'; }
+      }
     }
     gps.prev = p;
     if (v !== null && isFinite(v)) {
       const now = performance.now();
       if (v < 0.8) v = 0;                                    // 정차 중 GPS 떨림 제거
       const iv = gps.last ? Math.min(Math.max(now - gps.last, 300), 2500) : 1000;
-      const maxDv = 12 * iv / 1000;                          // 비현실적인 튐 제한 (12 m/s²)
+      const maxDv = 5 * iv / 1000;                           // 비현실적인 튐 제한 (5 m/s²)
       v = Math.min(Math.max(v, gps.sent - maxDv), gps.sent + maxDv);
       gps.sent = Math.max(0, v);
       // 다음 GPS 값이 올 때까지 오디오 스레드가 직선으로 이어 줌
       if (engNode) engNode.port.postMessage({ type: 'gps', v: gps.sent, interval: iv / 1000 });
-      gps.last = now; gps.error = '';
+      gps.last = now; gps.error = ''; gps.iv = iv;
     }
   }, (e) => { gps.error = e.code === 1 ? '위치 권한 거부됨' : 'GPS 오류'; },
   { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
@@ -786,8 +808,17 @@ async function loadCurrentPack() {
     return item.cyl ? getEnginePack(item) : await getCustomPack(item);
   } finally { showBusy(false); }
 }
+function resetAudio() {
+  // 차량 연결(CarPlay 등) 후 출력 장치가 바뀌면 오디오를 새로 만들어야 끊김이 없음
+  // (iOS는 터치 직후에만 오디오를 켤 수 있어서 기다리지 않고 바로 교체)
+  if (ctx) { const old = ctx; old.close().catch(() => { }); }
+  ctx = null; chain = null; engNode = null; audioReady = null;
+}
+let lastRate = 0;
 async function startEngine() {
+  if (!running) resetAudio();
   const ready = ensureAudio();
+  if (ctx.sampleRate !== lastRate) { for (const k in packCache) delete packCache[k]; genericPops = null; lastRate = ctx.sampleRate; }
   try { await ready; } catch (e) { alert('이 브라우저는 지원되지 않아요. iOS 15 이상 Safari나 최신 Chrome을 사용해 주세요.'); return; }
   try { curPack = await loadCurrentPack(); } catch (e) { alert(e.message); return; }
   engNode.port.postMessage(Object.assign({ type: 'pack' }, curPack));
@@ -943,6 +974,9 @@ function drawGauge(ts) {
   g.fillStyle = '#8a8f98'; g.font = `${s * 0.032}px -apple-system, sans-serif`;
   g.fillText('THROTTLE', bx + bw / 2, gy + s * 0.045);
 
+  const dg = $('#diag');
+  if (ctx) dg.textContent = `${(ctx.sampleRate / 1000).toFixed(1)}kHz · 출력지연 ${Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000)}ms · ${ctx.state}`
+    + (running && !S.virtual ? ` · ${gps.src || 'GPS'} ${gps.iv ? (gps.iv / 1000).toFixed(1) + '초' : '-'} ±${Math.round(gps.acc)}m` : '');
   const st = $('#status');
   st.textContent = !running ? '대기' : S.virtual ? '가상 페달' : gps.error ? gps.error
     : performance.now() - gps.last < 3000 ? 'GPS 수신 중' : 'GPS 찾는 중…';
