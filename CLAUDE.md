@@ -76,6 +76,25 @@ claude.ai 채팅에서 진행하던 작업을 이어받는다. 끝까지 읽고 
   → Artifact + Release(`build-<run_number>`, latest). 첫 성공: build-2 (IPA 약 197KB)
 - 웹앱과 다른 점(의도적): 리버브는 생성 IR 대신 `.smallRoom` 프리셋, 컴프레서 대신 PeakLimiter
 
+### 끊김 방지 설계 (중요 — 되돌리지 말 것)
+- **사운드는 항상 44.1kHz 로 만든다**(`Synth.packRate`). 출력 SR 차이는 재생 시 `proc.srRatio` 로 보정.
+  → CarPlay 연결로 48k 가 되어도 팩을 다시 만들지 않으므로 무음 구간이 없다.
+- 차량·블루투스·AirPlay 출력(`needsBigBuffer`)은 IO 버퍼를 23ms(저지연) / 46ms(안정)로 키우고,
+  차가 정한 샘플레이트를 그대로 쓴다(리샘플링 금지). 폰 스피커는 5ms / 23ms.
+- 기본값: 안정 버퍼(`lowLatency=false`), `mixWithOthers=true`(음악 위에 배기음).
+- 팩 교체는 `active=false` 후 `idleAcks` 변화를 확인한 뒤에만(렌더 중 교체 금지).
+  엔진 변경 시 빌드가 끝날 때까지 기존 팩이 계속 재생된다.
+- 라우트 `routeConfigurationChange` 는 출력/지연 등급이 실제로 바뀐 경우만 재구성(매번 하면 공백 발생).
+- 1초 워치독: 엔진 정지 또는 `renderedFrames` 정체 시 세션·그래프 복구. 인터럽션 중 금지, 3초 쿨다운.
+  복구 횟수는 진단줄에 '복구 N회'로 표시된다.
+- 팩 빌드는 레이어별 독립 난수로 `DispatchQueue.concurrentPerform` 병렬 처리. 캐시는 최근 2개만(1개 10MB+).
+
+### 사운드 현실감 (웹앱 v5 대비 변경됨)
+루프 1.7s, rpm 격자 비 1.32(촘촘), 연소 시점 지터 ±1ms, 차체 공명 2번째 피크(res×2.1),
+흡기 로어(노이즈 bp 180+rel×700 / 900+rel×600), 밸브트레인 소음(hp3.2k~lp7k).
+→ **웹앱과 소리가 같지 않다**(의도적). 더 두텁고 덜 금속적.
+
 ### 다음에 할 일
-- 실기기 테스트 후 조정: 무선 CarPlay 끊김 여부, 저지연/안정 버퍼 선택, 볼륨·톤 기본값
-- 끊김이 남으면 `setPreferredIOBufferDuration` 값과 `.mixWithOthers` 조합부터 확인
+- 실기기 테스트: 유선/무선 CarPlay 끊김, 진단줄의 '복구 N회'(0이어야 정상), 버퍼 23↔46ms 비교
+- 소리는 직접 들어보고 조정 필요: 흡기 로어 양(`indAmt`), 기계음(`mechAmt`), 리버브 `wetDryMix`
+- 빌드: build-4 기준 IPA 약 209KB
